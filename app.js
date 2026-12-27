@@ -1921,7 +1921,8 @@
     document.getElementById('btn-open-profiles').addEventListener('click', openProfilesModal);
     document.getElementById('btn-open-settings').addEventListener('click', () => openSettingsModal(false));
     document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
-      document.getElementById('fallback-banner').hidden = true;
+      const el = document.getElementById('fallback-banner');
+      if (el) { el.hidden = true; el.style.display = 'none'; }
     });
 
     // Modal close buttons & backdrop click
@@ -1995,7 +1996,8 @@
       document.getElementById('install-app-banner').hidden = true;
     });
     document.getElementById('btn-dismiss-install').addEventListener('click', () => {
-      document.getElementById('install-app-banner').hidden = true;
+      const el = document.getElementById('install-app-banner');
+      if (el) { el.hidden = true; el.style.display = 'none'; }
     });
 
     // Floating Voice Command FAB & Bottom Sheet

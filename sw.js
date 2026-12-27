@@ -1,10 +1,10 @@
-const CACHE_NAME = 'leancut-stl-v5';
+const CACHE_NAME = 'leancut-stl-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './ai.js',
-  './app.js',
+  './styles.css?v=6',
+  './ai.js?v=6',
+  './app.js?v=6',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -29,8 +29,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so GitHub Pages updates reflect immediately,
-// falling back to cache offline inside Costco/Aldi or gyms.
+// Always revalidate against network when online so GitHub Pages updates apply immediately.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -38,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
