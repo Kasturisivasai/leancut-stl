@@ -112,6 +112,23 @@
   let mealsData = [];
   let state = null;
 
+  // Capture Chrome's WebAPK install prompt immediately (before async fetch finishes!)
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    ui.deferredInstallPrompt = e;
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (!isStandalone) {
+      const banner = document.getElementById('install-app-banner');
+      if (banner) { banner.hidden = false; banner.style.display = ''; }
+    }
+  });
+  window.addEventListener('appinstalled', () => {
+    ui.deferredInstallPrompt = null;
+    const banner = document.getElementById('install-app-banner');
+    if (banner) { banner.hidden = true; banner.style.display = 'none'; }
+    toast('LeanCut STL installed to your phone! 🎉');
+  });
+
   const ui = {
     activeTab: 'dashboard',
     selectedDate: getTodayStr(),
@@ -350,11 +367,8 @@
 
     const banner = document.getElementById('fallback-banner');
     if (banner) {
-      if (location.protocol !== 'file:' && !usedFallback) {
-        banner.remove();
-      } else {
-        banner.hidden = !usedFallback;
-      }
+      banner.hidden = !usedFallback;
+      banner.style.display = usedFallback ? '' : 'none';
     }
     const upd = document.getElementById('foods-updated-date');
     if (upd) upd.textContent = foodsLastUpdated;
@@ -1926,7 +1940,7 @@
     });
     document.getElementById('btn-open-profiles').addEventListener('click', openProfilesModal);
     document.getElementById('btn-open-settings').addEventListener('click', () => openSettingsModal(false));
-    document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
+    document.getElementById('btn-dismiss-banner')?.addEventListener('click', () => {
       const el = document.getElementById('fallback-banner');
       if (el) { el.hidden = true; el.style.display = 'none'; }
     });
@@ -1978,30 +1992,22 @@
       btn.addEventListener('click', () => switchFoodSubTab(btn.dataset.foodSub));
     });
 
-    // Install App Banner (WebAPK prompt)
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      ui.deferredInstallPrompt = e;
-      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-      if (!isStandalone) {
+    // Install App Banner & Settings WebAPK Button
+    const triggerWebApkInstall = async () => {
+      if (ui.deferredInstallPrompt) {
+        ui.deferredInstallPrompt.prompt();
+        await ui.deferredInstallPrompt.userChoice;
+        ui.deferredInstallPrompt = null;
         const banner = document.getElementById('install-app-banner');
-        if (banner) banner.hidden = false;
+        if (banner) { banner.hidden = true; banner.style.display = 'none'; }
+      } else {
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        toast(isStandalone ? 'Already installed as a phone app!' : 'In Chrome, tap ⋮ menu → "Install app" (or download the Android .apk below).');
       }
-    });
-    window.addEventListener('appinstalled', () => {
-      ui.deferredInstallPrompt = null;
-      const banner = document.getElementById('install-app-banner');
-      if (banner) banner.hidden = true;
-      toast('LeanCut STL installed to your phone! 🎉');
-    });
-    document.getElementById('btn-install-app').addEventListener('click', async () => {
-      if (!ui.deferredInstallPrompt) return;
-      ui.deferredInstallPrompt.prompt();
-      await ui.deferredInstallPrompt.userChoice;
-      ui.deferredInstallPrompt = null;
-      document.getElementById('install-app-banner').hidden = true;
-    });
-    document.getElementById('btn-dismiss-install').addEventListener('click', () => {
+    };
+    document.getElementById('btn-install-app')?.addEventListener('click', triggerWebApkInstall);
+    document.getElementById('btn-settings-install-pwa')?.addEventListener('click', triggerWebApkInstall);
+    document.getElementById('btn-dismiss-install')?.addEventListener('click', () => {
       const el = document.getElementById('install-app-banner');
       if (el) { el.hidden = true; el.style.display = 'none'; }
     });

@@ -17,6 +17,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -135,3 +137,15 @@ jobs:
           name: LeanCut-STL-Android-APK
           path: /tmp/apk-build/LeanCut-STL.apk
           retention-days: 30
+
+      - name: Publish 1-tap APK download to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest /tmp/apk-build/LeanCut-STL.apk --clobber
+          else
+            gh release create latest /tmp/apk-build/LeanCut-STL.apk \
+              --title "LeanCut STL Android App (Latest)" \
+              --notes "Direct Android .apk build of LeanCut STL. Download LeanCut-STL.apk on your Pixel/Android phone and tap to install."
+          fi

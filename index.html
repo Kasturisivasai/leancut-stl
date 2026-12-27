@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=7">
+  <link rel="stylesheet" href="./styles.css?v=8">
 </head>
 <body>
   <!-- Top App Header -->
@@ -1015,6 +1015,15 @@
       </fieldset>
 
       <fieldset class="settings-section">
+        <legend>📲 Install Phone App (Free)</legend>
+        <p class="muted-text">Install as a full-screen Pixel app via Chrome (auto-updates) or download the standalone Android <code>.apk</code>.</p>
+        <div class="modal-actions-inline">
+          <button type="button" id="btn-settings-install-pwa" class="btn btn-primary">📲 Install WebAPK</button>
+          <a href="https://github.com/Kasturisivasai/leancut-stl/releases/latest/download/LeanCut-STL.apk" target="_blank" rel="noopener noreferrer" class="btn btn-soft-accent" style="text-decoration:none">🤖 Download Android .apk</a>
+        </div>
+      </fieldset>
+
+      <fieldset class="settings-section">
         <legend>💾 Data Backup &amp; App</legend>
         <div class="modal-actions-inline">
           <button type="button" id="btn-export-json" class="btn btn-outline-sm">Export JSON</button>
@@ -1034,7 +1043,7 @@
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./ai.js?v=7" defer></script>
-  <script src="./app.js?v=7" defer></script>
+  <script src="./ai.js?v=8" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </body>
 </html>
