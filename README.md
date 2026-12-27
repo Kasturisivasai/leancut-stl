@@ -72,9 +72,11 @@ Zero build step. Zero backend. Zero npm/Node.js required. Ready for free **GitHu
 4. **Open your live app**:
    - Within 1–2 minutes, GitHub will show your live URL:
      `https://<YOUR-USERNAME>.github.io/leancut-stl/`
-5. **Install on your Pixel Phone**:
-   - Open the GitHub Pages URL in **Chrome** on your Pixel.
-   - Tap the three-dot menu (**⋮**) → **Add to Home screen** → **Install** to launch LeanCut STL full-screen like a native app (even offline inside Costco or Aldi).
+5. **Install on your Pixel Phone (Two Free Ways):**
+   - **Option A — Instant Pixel WebAPK (Recommended, auto-updates):**
+     Open `https://kasturisivasai.github.io/leancut-stl/` in Chrome on your Pixel and tap the **"Install App"** banner (or **⋮ → Install app**). Chrome installs a full-screen app icon straight into your Pixel App Drawer with no browser bar.
+   - **Option B — Downloadable Android `.apk` File (Free via GitHub Actions):**
+     Open your repository on GitHub → click the **Actions** tab → open the latest **"Build Android APK (LeanCut STL)"** run → download the **`LeanCut-STL-Android-APK`** zip, extract `LeanCut-STL.apk`, and tap to install on your Pixel phone!
 
 ---
 

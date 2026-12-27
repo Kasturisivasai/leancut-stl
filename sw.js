@@ -1,4 +1,4 @@
-const CACHE_NAME = 'leancut-stl-v3';
+const CACHE_NAME = 'leancut-stl-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const SHELL_ASSETS = [
   './app.js',
   './manifest.json',
   './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
   './data/foods.json',
   './data/meals.json'
 ];
@@ -27,13 +29,12 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so GitHub Pages updates to foods.json / meals.json show immediately,
-// falling back to cache when offline inside grocery stores.
+// Network-first so GitHub Pages updates reflect immediately,
+// falling back to cache offline inside Costco/Aldi or gyms.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Never cache external Gemini API requests
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

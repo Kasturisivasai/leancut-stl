@@ -50,6 +50,11 @@
     let loggedDays = 0;
     let proteinHitDays = 0;
     let checkinDays = 0;
+    let workoutDays = 0;
+    let totalExerciseMin = 0;
+    let totalBurn = 0;
+    let stepsDays = 0;
+    let totalSteps = 0;
     let totP = 0, totCal = 0, totFib = 0, totCost = 0;
     let totEnergy = 0, totDigestion = 0, totHunger = 0, totSleep = 0;
 
@@ -59,8 +64,22 @@
       const date = shiftDateStr(endDateStr, offset);
       const entry = profile.logsByDate?.[date];
       const meals = entry?.meals || [];
+      const exercises = entry?.exercises || [];
+      const steps = Number(entry?.steps || 0);
       const sums = sumDayMeals(meals);
       const checkIn = entry?.checkIn || null;
+
+      const dayBurn = exercises.reduce((s, ex) => s + (Number(ex.caloriesBurned) || 0), 0);
+      const dayExMin = exercises.reduce((s, ex) => s + (Number(ex.minutes) || 0), 0);
+      if (exercises.length > 0) {
+        workoutDays++;
+        totalExerciseMin += dayExMin;
+        totalBurn += dayBurn;
+      }
+      if (steps > 0) {
+        stepsDays++;
+        totalSteps += steps;
+      }
 
       const hasSubstantialLog =
         meals.length > 1 ||
@@ -107,6 +126,11 @@
         hit: sums.protein >= targetP * 0.95,
         hasLog: hasSubstantialLog,
         hasSymptom: Boolean(hasSymptomOrCheckin),
+        hasWorkout: exercises.length > 0,
+        activeBurn: Math.round(dayBurn),
+        exerciseMin: Math.round(dayExMin),
+        steps,
+        exercises,
         meals,
         checkIn
       });
@@ -120,6 +144,10 @@
       loggedDays,
       proteinHitDays,
       checkinDays,
+      workoutDays,
+      totalExerciseMin: Math.round(totalExerciseMin),
+      totalBurn: Math.round(totalBurn),
+      avgSteps: stepsDays ? Math.round(totalSteps / stepsDays) : 0,
       avgProtein: loggedDays ? Math.round(totP / loggedDays) : 0,
       avgCalories: loggedDays ? Math.round(totCal / loggedDays) : 0,
       avgFiber: loggedDays ? Math.round(totFib / loggedDays) : 0,
@@ -205,11 +233,19 @@
       const mealNames = day.meals
         .map((m) => `${m.name}${m.servings && m.servings !== 1 ? ` (${m.servings}x)` : ''}`)
         .join('; ');
+      const exNames = (day.exercises || [])
+        .map((ex) => {
+          if (ex.type === 'strength' && ex.sets) {
+            return `${ex.name} ${ex.sets}x${ex.reps || 10}${ex.weightLb ? `@${ex.weightLb}lb` : ''}`;
+          }
+          return `${ex.name} ${ex.minutes || 20}m (~${ex.caloriesBurned || 0} kcal)`;
+        })
+        .join('; ');
       const ci = day.checkIn;
       const symptomStr = ci
         ? `CheckIn[Energy:${ci.energy || '-'}/5, HungerCtrl:${ci.hunger || '-'}/5, Digestion:${ci.digestion || '-'}/5, Sleep:${ci.sleep || '-'}/5, Workout:${ci.workout || 'none'}, Symptoms:${(ci.symptoms || []).join(',') || 'none'}${ci.notes ? `, Note:"${ci.notes}"` : ''}]`
         : 'CheckIn[none]';
-      return `- ${day.date} (${day.dayShort}): ${day.protein}g P, ${day.calories} kcal, ${day.fiber}g F, $${day.cost.toFixed(2)} | Meals: ${mealNames || 'none'} | ${symptomStr}`;
+      return `- ${day.date} (${day.dayShort}): ${day.protein}g P, ${day.calories} kcal, ${day.fiber}g F, $${day.cost.toFixed(2)} | Burn: ${day.activeBurn} kcal${day.steps ? `, Steps: ${day.steps}` : ''} | Meals: ${mealNames || 'none'} | Exercise: ${exNames || 'none'} | ${symptomStr}`;
     });
 
     const dealsAndTopFoods = (foods || [])
@@ -241,7 +277,7 @@
       scans.length > 1
         ? `INBODY HISTORY: ${scans.map((s) => `${s.date}: ${s.weight}lb / ${s.smm}lb SMM / ${s.bf}% BF`).join(' -> ')}`
         : '',
-      `7-DAY SUMMARY (ending ${selectedDate}): Logged ${summary.loggedDays}/7 days, Hit protein ${summary.proteinHitDays} days. Avg ${summary.avgProtein}g P, ${summary.avgCalories} kcal, ${summary.avgFiber}g F, $${summary.avgCost}/day. Top symptoms: ${summary.topSymptoms.map(([s, c]) => `${s} (${c}x)`).join(', ') || 'none logged'}.`,
+      `7-DAY SUMMARY (ending ${selectedDate}): Logged ${summary.loggedDays}/7 days, Hit protein ${summary.proteinHitDays} days, Workouts ${summary.workoutDays} days (${summary.totalExerciseMin} min, ~${summary.totalBurn} kcal burned${summary.avgSteps ? `, avg ${summary.avgSteps} steps` : ''}). Avg ${summary.avgProtein}g P, ${summary.avgCalories} kcal, ${summary.avgFiber}g F, $${summary.avgCost}/day. Top symptoms: ${summary.topSymptoms.map(([s, c]) => `${s} (${c}x)`).join(', ') || 'none logged'}.`,
       `LAST 7 DAYS DETAIL:\n${historyLines.join('\n')}`,
       `LOCAL ST. LOUIS GROCERY STAPLES (Aldi, Walmart, Target, Schnucks, Costco, Tirupati): ${dealsAndTopFoods}`,
       `QUICK <=15-MIN MEALS LIBRARY: ${quickMealNames}`,
@@ -356,22 +392,30 @@
     ];
     const allowedWorkouts = ['Rest', 'Lifting', 'Cardio', 'Steps 8k+'];
     const knownMealsHint = (meals || []).map((m) => `${m.name} (${m.protein}g P, ${m.calories} kcal, ${m.fiber}g F, $${m.estCost})`).join('; ');
+    const latestScan = (profile.inbodyScans || []).slice(-1)[0];
+    const userWt = latestScan?.weight || 160;
 
     const systemInstruction = [
-      `You are LeanCut STL's hands-free AI Auto-Logger. The user either spoke or typed a short update (which may contain voice-to-text typos for Indian or fitness foods like "moon doll" -> Moong Dal, "pan ear" -> Paneer, "way shake" -> Whey Shake, "chia" -> Chia Seeds).`,
-      `Active Profile Diet Rules: ${profile.dietType}. ${profile.dietRules || ''}`,
+      `You are LeanCut STL's hands-free Voice & AI Auto-Logger. The user either spoke or typed a short update (which may contain voice-to-text typos for Indian or fitness foods like "moon doll" -> Moong Dal, "pan ear" -> Paneer, "way shake" -> Whey Shake, "chia" -> Chia Seeds).`,
+      `Active Profile: ${profile.name} (~${userWt} lb). Diet Rules: ${profile.dietType}. ${profile.dietRules || ''}`,
       `Known quick meals for reference: ${knownMealsHint}`,
       `Valid St. Louis store IDs: "aldi", "walmart", "target", "schnucks", "costco", "tirupati".`,
       `Valid symptom tags: ${JSON.stringify(allowedSymptoms)}.`,
       `Valid workout tags: ${JSON.stringify(allowedWorkouts)}.`,
+      `Valid navigation tabs: "dashboard", "exercise", "food", "grocery", "coach".`,
       `Extract ALL applicable actions into STRICT JSON with this exact schema:`,
       `{
         "transcript": string,
         "summary": string,
         "dietWarning": string,
+        "navigateTab": "dashboard"|"exercise"|"food"|"grocery"|"coach"|null,
         "meals": [
           { "name": string, "protein": number, "calories": number, "fiber": number, "cost": number }
         ],
+        "exercises": [
+          { "name": string, "type": "strength"|"cardio"|"mobility", "sets": number|null, "reps": number|null, "weightLb": number|null, "minutes": number, "caloriesBurned": number }
+        ],
+        "steps": number|null,
         "groceries": [
           { "name": string, "store": "aldi"|"walmart"|"target"|"schnucks"|"costco"|"tirupati", "qty": string, "estPrice": number }
         ],
@@ -391,18 +435,21 @@
         } | null
       }`,
       `RULES:`,
-      `1. If the user names ANY food/dish/drink they ate (even just "2 boiled eggs" or "banana" or "dosa" or "paneer bhurji"), populate "meals" with accurate realistic USDA/Indian nutrition macros (protein g, calories kcal, fiber g) and realistic St. Louis US cost ($). Split distinct items or group cleanly as a meal.`,
-      `2. Only populate "groceries" if the user explicitly asks to buy/add/shop for items (e.g. "add eggs to grocery list", "need to buy paneer"). Assign the smartest St. Louis store (Tirupati for Indian staples/paneer/dal/spices, Costco for bulk whey/Greek yogurt/chia, Aldi for budget eggs/beans/tofu/cottage cheese, Walmart/Target/Schnucks as appropriate).`,
-      `3. Populate "checkIn" ONLY if they mention symptoms, digestion, bloating, energy, hunger, sleep, or workouts. Ratings must be 1-5 or null.`,
-      `4. Populate "inbody" ONLY if they explicitly report body weight / SMM / body fat %.`,
-      `5. Set "dietWarning" to "" unless an eaten item clearly violates their diet rules (e.g. liquid cow's milk or meat).`,
-      `6. Return ONLY valid JSON.`
+      `1. If the user names ANY food/dish/drink they ate (even just "2 boiled eggs" or "banana" or "dosa" or "paneer bhurji"), populate "meals" with accurate realistic USDA/Indian nutrition macros and St. Louis US cost ($).`,
+      `2. If the user mentions ANY exercise, lifting, walking, running, cycling, yoga, or workout (e.g. "3 sets of 10 bench press at 45 lb", "walked 30 minutes", "leg day 40 min"), populate "exercises" with realistic minutes and estimated caloriesBurned for a ${userWt} lb person.`,
+      `3. If the user mentions a step count (e.g. "9500 steps" or "did 10k steps"), set "steps" to that integer.`,
+      `4. Only populate "groceries" if they explicitly ask to buy/add/shop for items. Assign the smartest St. Louis store.`,
+      `5. Populate "checkIn" ONLY if they mention symptoms, digestion, bloating, energy, hunger, sleep, or recovery.`,
+      `6. Populate "inbody" ONLY if they report body weight / SMM / body fat %.`,
+      `7. Populate "navigateTab" ONLY if they explicitly say "open ...", "go to ...", or "show ..." a tab (e.g. "open grocery", "go to exercise", "show meals").`,
+      `8. Set "dietWarning" to "" unless an eaten item violates their diet rules (e.g. liquid cow's milk or meat).`,
+      `9. Return ONLY valid JSON.`
     ].join('\n');
 
     const userParts = [];
     if (audioBase64 && audioMimeType) {
       userParts.push({ inlineData: { mimeType: audioMimeType, data: audioBase64 } });
-      userParts.push({ text: 'Transcribe this voice recording and extract all nutrition/grocery/symptom/InBody actions into the exact JSON schema.' });
+      userParts.push({ text: 'Transcribe this voice recording and extract all nutrition/exercise/steps/grocery/symptom/InBody/navigation actions into the exact JSON schema.' });
     } else {
       userParts.push({ text: `User said/typed: "${utterance}"` });
     }
@@ -413,11 +460,12 @@
       systemInstruction,
       contents: [{ role: 'user', parts: userParts }],
       jsonMode: true,
-      maxTokens: 1000
+      maxTokens: 1100
     });
 
     const parsed = parseJsonResponse(res.text);
     const validStores = ['aldi', 'walmart', 'target', 'schnucks', 'costco', 'tirupati'];
+    const validTabs = ['dashboard', 'exercise', 'food', 'grocery', 'coach'];
 
     const cleanMeals = Array.isArray(parsed.meals)
       ? parsed.meals
@@ -430,6 +478,27 @@
             cost: Math.max(0, Math.round((Number(m.cost) || 0) * 100) / 100)
           }))
       : [];
+
+    const cleanExercises = Array.isArray(parsed.exercises)
+      ? parsed.exercises
+          .filter((ex) => ex && ex.name)
+          .map((ex) => ({
+            name: String(ex.name).slice(0, 80),
+            type: ['strength', 'cardio', 'mobility'].includes(String(ex.type).toLowerCase())
+              ? String(ex.type).toLowerCase()
+              : 'strength',
+            sets: ex.sets ? Math.max(1, Math.round(Number(ex.sets))) : null,
+            reps: ex.reps ? Math.max(1, Math.round(Number(ex.reps))) : null,
+            weightLb: ex.weightLb ? Math.max(0, Math.round(Number(ex.weightLb) * 10) / 10) : null,
+            minutes: Math.max(1, Math.round(Number(ex.minutes) || 15)),
+            caloriesBurned: Math.max(0, Math.round(Number(ex.caloriesBurned) || 80))
+          }))
+      : [];
+
+    const cleanSteps = parsed.steps && Number(parsed.steps) > 0 ? Math.round(Number(parsed.steps)) : null;
+    const cleanNav = validTabs.includes(String(parsed.navigateTab).toLowerCase())
+      ? String(parsed.navigateTab).toLowerCase()
+      : null;
 
     const cleanGroceries = Array.isArray(parsed.groceries)
       ? parsed.groceries
@@ -478,10 +547,65 @@
         transcript: String(parsed.transcript || utterance || '').trim(),
         summary: String(parsed.summary || '').trim(),
         dietWarning: String(parsed.dietWarning || '').trim(),
+        navigateTab: cleanNav,
         meals: cleanMeals,
+        exercises: cleanExercises,
+        steps: cleanSteps,
         groceries: cleanGroceries,
         checkIn: cleanCheckIn,
         inbody: cleanInbody
+      },
+      resolvedModel: res.resolvedModel
+    };
+  }
+
+  /**
+   * GENERATES A MUSCLE-PRESERVING FAT-LOSS WORKOUT PLAN WITH AI:
+   */
+  async function generateWorkoutWithAI({ apiKey, model, request, profile }) {
+    const latestScan = (profile.inbodyScans || []).slice(-1)[0];
+    const wt = latestScan?.weight || 160;
+    const systemInstruction = `You are a certified strength & fat-loss coach. Create a concise, practical workout tailored for preserving skeletal muscle mass during a fat-loss cut (user ~${wt} lb, goal <${profile.targets?.goalBf || 20}% BF). Return ONLY valid JSON:
+{
+  "title": string,
+  "totalMinutes": number,
+  "estBurn": number,
+  "exercises": [
+    { "name": string, "type": "strength"|"cardio"|"mobility", "sets": number|null, "reps": number|null, "weightLb": number|null, "minutes": number, "caloriesBurned": number, "cue": string }
+  ]
+}`;
+
+    const res = await callGemini({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: `Workout request: ${request}` }] }],
+      jsonMode: true,
+      maxTokens: 900
+    });
+
+    const p = parseJsonResponse(res.text);
+    const exercises = Array.isArray(p.exercises)
+      ? p.exercises.map((ex) => ({
+          name: String(ex.name || 'Exercise').slice(0, 80),
+          type: ['strength', 'cardio', 'mobility'].includes(String(ex.type).toLowerCase())
+            ? String(ex.type).toLowerCase()
+            : 'strength',
+          sets: ex.sets ? Math.round(Number(ex.sets)) : null,
+          reps: ex.reps ? Math.round(Number(ex.reps)) : null,
+          weightLb: ex.weightLb ? Math.round(Number(ex.weightLb) * 10) / 10 : null,
+          minutes: Math.max(2, Math.round(Number(ex.minutes) || 6)),
+          caloriesBurned: Math.max(10, Math.round(Number(ex.caloriesBurned) || 40)),
+          cue: String(ex.cue || '')
+        }))
+      : [];
+
+    return {
+      workout: {
+        title: String(p.title || request).slice(0, 80),
+        totalMinutes: Math.max(5, Math.round(Number(p.totalMinutes) || exercises.reduce((s, e) => s + e.minutes, 0) || 25)),
+        estBurn: Math.max(20, Math.round(Number(p.estBurn) || exercises.reduce((s, e) => s + e.caloriesBurned, 0) || 180)),
+        exercises
       },
       resolvedModel: res.resolvedModel
     };
@@ -887,6 +1011,7 @@ Active profile diet rules: ${profile.dietType} (${profile.dietRules || 'none'}).
     computeLocalWeeklySummary,
     sendCoachMessage,
     parseSmartLogInput,
+    generateWorkoutWithAI,
     lookupGroceryFoodWithAI,
     generateQuickMealWithAI,
     parseGroceryItemsWithAI,

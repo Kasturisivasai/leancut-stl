@@ -1,0 +1,137 @@
+name: Build Android APK (LeanCut STL)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'index.html'
+      - 'styles.css'
+      - 'app.js'
+      - 'ai.js'
+      - 'manifest.json'
+      - 'icon-192.png'
+      - 'icon-512.png'
+      - 'data/**'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Prepare Capacitor build workspace
+        run: |
+          mkdir -p /tmp/apk-build/www
+          cp index.html styles.css app.js ai.js manifest.json sw.js icon.svg icon-192.png icon-512.png /tmp/apk-build/www/
+          cp -r data /tmp/apk-build/www/
+
+          cd /tmp/apk-build
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+          cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.leancutstl.app",
+            "appName": "LeanCut STL",
+            "webDir": "www",
+            "android": {
+              "allowMixedContent": false
+            },
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+
+          npx cap add android
+
+      - name: Configure Android microphone permissions & app icon
+        run: |
+          cd /tmp/apk-build
+
+          # Copy PNG icon into mipmap folders
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            cp www/icon-512.png "android/app/src/main/res/$dir/ic_launcher.png"
+            cp www/icon-512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            cp www/icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+          done
+
+          # Inject RECORD_AUDIO and MODIFY_AUDIO_SETTINGS into AndroidManifest.xml
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />|' "$MANIFEST"
+
+          # Enable runtime mic permission + WebView audio capture in MainActivity.java
+          MAIN_ACT="android/app/src/main/java/com/leancutstl/app/MainActivity.java"
+          cat <<'EOF' > "$MAIN_ACT"
+          package com.leancutstl.app;
+
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              private static final int REQ_AUDIO = 1001;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                          != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(
+                              this,
+                              new String[]{Manifest.permission.RECORD_AUDIO},
+                              REQ_AUDIO
+                      );
+                  }
+              }
+
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> request.grant(request.getResources()));
+                          }
+                      });
+                  }
+              }
+          }
+          EOF
+
+          npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd /tmp/apk-build/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk-build/LeanCut-STL.apk
+
+      - name: Upload LeanCut-STL.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeanCut-STL-Android-APK
+          path: /tmp/apk-build/LeanCut-STL.apk
+          retention-days: 30

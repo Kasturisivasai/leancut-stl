@@ -20,6 +20,16 @@
   };
 
   const WORKOUT_OPTIONS = ['Rest', 'Lifting', 'Cardio', 'Steps 8k+'];
+  const EXERCISE_PRESETS = [
+    { name: 'Push Day (Chest/Shoulders/Tri)', type: 'strength', sets: 12, reps: 10, weightLb: null, minutes: 35, caloriesBurned: 220 },
+    { name: 'Pull Day (Back/Biceps)', type: 'strength', sets: 12, reps: 10, weightLb: null, minutes: 35, caloriesBurned: 220 },
+    { name: 'Leg Day (Squats/RDL/Lunges)', type: 'strength', sets: 12, reps: 10, weightLb: null, minutes: 40, caloriesBurned: 280 },
+    { name: 'Full Body Dumbbells', type: 'strength', sets: 10, reps: 12, weightLb: null, minutes: 30, caloriesBurned: 210 },
+    { name: 'Core & Mobility', type: 'mobility', sets: null, reps: null, weightLb: null, minutes: 15, caloriesBurned: 75 },
+    { name: '30-Min Incline Walk', type: 'cardio', sets: null, reps: null, weightLb: null, minutes: 30, caloriesBurned: 185 },
+    { name: '20-Min Brisk Walk', type: 'cardio', sets: null, reps: null, weightLb: null, minutes: 20, caloriesBurned: 105 },
+    { name: '20-Min HIIT / Cycling', type: 'cardio', sets: null, reps: null, weightLb: null, minutes: 20, caloriesBurned: 210 }
+  ];
   const SYMPTOM_OPTIONS = [
     'Feeling Great',
     'Bloating',
@@ -42,7 +52,7 @@
     meal_plan:
       'Build a practical, budget-friendly 1-day meal plan for tomorrow that hits my exact daily Protein, Calorie, and Fiber targets while strictly following my diet rules. Include my Morning Anchor if enabled, keep every meal <= 15 minutes prep, prioritize active Weekly Deals from my St. Louis stores (Aldi, Costco, Walmart, Target, Schnucks, Tirupati), and list the exact macro totals and estimated daily cost.',
     grocery_optimizer:
-      'Review my recent eating patterns and the St. Louis Protein-per-Dollar catalog. Suggest the top 5 highest-value protein & fiber staples I should buy this week across Aldi, Costco, Tirupati, Walmart, Target, and Schnucks to stay under my daily food budget while hitting my protein and fiber goals cleanly.'
+      'Review my last 7 days of workouts, lifting sessions, steps, protein intake, and InBody muscle mass (SMM). Tell me if my training + protein combination is strong enough to preserve muscle during fat loss, and give me 3 specific exercise & recovery adjustments for next week.'
   };
 
   // ==================== INLINE FALLBACK DATASETS (for file:// offline use) ====================
@@ -117,9 +127,14 @@
     mealCategory: 'all',
     mealPrepMax: 15,
     groceryStoreFilter: 'all',
+    foodSubTab: 'meals',
     aiBusy: false,
     ttsEnabled: false,
-    lastAutoLogUndo: null
+    lastAutoLogUndo: null,
+    deferredInstallPrompt: null,
+    timerTargetSec: 90,
+    timerRemainingSec: 90,
+    timerInterval: null
   };
 
   // ==================== UTILITIES ====================
@@ -303,7 +318,11 @@
           isAnchor: true
         });
       }
-      profile.logsByDate[dateStr] = { meals, checkIn: null };
+      profile.logsByDate[dateStr] = { meals, exercises: [], steps: 0, checkIn: null };
+    } else {
+      if (!Array.isArray(profile.logsByDate[dateStr].meals)) profile.logsByDate[dateStr].meals = [];
+      if (!Array.isArray(profile.logsByDate[dateStr].exercises)) profile.logsByDate[dateStr].exercises = [];
+      if (typeof profile.logsByDate[dateStr].steps !== 'number') profile.logsByDate[dateStr].steps = 0;
     }
     return profile.logsByDate[dateStr];
   }
@@ -374,6 +393,21 @@
     if (tabId === 'coach') renderCoachTab();
     if (tabId === 'grocery') renderGroceryTab();
     if (tabId === 'dashboard') renderDashboard();
+    if (tabId === 'exercise') renderExerciseTab();
+    if (tabId === 'food') {
+      renderMealsTab();
+      renderLeaderboard();
+    }
+  }
+
+  function switchFoodSubTab(subTab) {
+    ui.foodSubTab = subTab;
+    document.getElementById('seg-meals')?.classList.toggle('active', subTab === 'meals');
+    document.getElementById('seg-leaderboard')?.classList.toggle('active', subTab === 'leaderboard');
+    const mealsEl = document.getElementById('subpanel-meals');
+    const lbEl = document.getElementById('subpanel-leaderboard');
+    if (mealsEl) mealsEl.hidden = subTab !== 'meals';
+    if (lbEl) lbEl.hidden = subTab !== 'leaderboard';
   }
 
   // ==================== HEADER & BADGES ====================
@@ -464,6 +498,11 @@
     document.getElementById('bar-cost').style.width = `${costPct}%`;
     const eff = totals.cost > 0 ? `${(totals.protein / totals.cost).toFixed(1)}g P/$1` : '— g P/$1';
     document.getElementById('val-efficiency').textContent = eff;
+
+    const dayBurn = (dayEntry.exercises || []).reduce((s, ex) => s + (Number(ex.caloriesBurned) || 0), 0);
+    const daySteps = Number(dayEntry.steps || 0);
+    const actEl = document.getElementById('dash-activity-summary');
+    if (actEl) actEl.textContent = `🔥 ${Math.round(dayBurn)} kcal burned · 👟 ${daySteps.toLocaleString()} steps`;
 
     const remP = Math.max(0, Math.round(tgt.protein - totals.protein));
     const remCal = Math.round(tgt.calories - totals.calories);
@@ -596,6 +635,8 @@
 
     document.getElementById('inbody-subtitle').textContent = `Goal: Drop below ${goalBf.toFixed(1)}% Body Fat while preserving SMM`;
     document.getElementById('inbody-count').textContent = scans.length;
+    const bfPill = document.getElementById('inbody-bf-pill');
+    if (bfPill && latest) bfPill.textContent = `${latest.bf.toFixed(1)}% BF`;
 
     if (!latest) {
       document.getElementById('inbody-summary').innerHTML = `<div class="empty-state">No InBody scan logged yet.</div>`;
@@ -660,6 +701,147 @@
         </li>`
       )
       .join('');
+  }
+
+  // ==================== TAB 2: EXERCISE & WORKOUTS ====================
+  function renderExerciseTab() {
+    const prof = getActiveProfile();
+    const day = ensureDayEntry(prof, ui.selectedDate, ui.selectedDate === getTodayStr());
+    const weekly = window.LeanCutAI.computeLocalWeeklySummary(prof, getTodayStr());
+    const latestScan = (prof.inbodyScans || []).slice(-1)[0];
+
+    const sub = document.getElementById('exercise-date-subtitle');
+    if (sub) {
+      sub.textContent = `${formatDateHuman(ui.selectedDate)} · Protect ${latestScan ? `${latestScan.smm.toFixed(1)} lb SMM` : 'muscle mass'} while cutting`;
+    }
+
+    const burn = (day.exercises || []).reduce((s, ex) => s + (Number(ex.caloriesBurned) || 0), 0);
+    const mins = (day.exercises || []).reduce((s, ex) => s + (Number(ex.minutes) || 0), 0);
+    const steps = Number(day.steps || 0);
+
+    document.getElementById('ex-val-burn').textContent = `${Math.round(burn)} kcal`;
+    document.getElementById('ex-val-min').textContent = `${Math.round(mins)} min`;
+    document.getElementById('ex-val-steps').textContent = steps.toLocaleString();
+    document.getElementById('weekly-workout-badge').textContent = `${weekly.workoutDays}/4 workouts (7d)`;
+
+    // Presets
+    document.getElementById('exercise-presets-grid').innerHTML = EXERCISE_PRESETS.map(
+      (p, idx) => `<button type="button" class="chip" data-preset-ex="${idx}">+ ${escapeHtml(p.name)} (${p.minutes}m)</button>`
+    ).join('');
+
+    // Logged exercises list
+    const list = day.exercises || [];
+    document.getElementById('logged-exercise-count').textContent = `${list.length} exercise${list.length === 1 ? '' : 's'} on ${formatDateHuman(ui.selectedDate)}`;
+    const ul = document.getElementById('logged-exercises-list');
+    if (!list.length) {
+      ul.innerHTML = `<li class="empty-state">No workouts logged for ${formatDateHuman(ui.selectedDate)}. Tap 🎙️ to speak your workout or pick a preset above!</li>`;
+    } else {
+      ul.innerHTML = list
+        .map((ex) => {
+          const detailParts = [];
+          if (ex.sets) detailParts.push(`${ex.sets}×${ex.reps || 10}${ex.weightLb ? ` @ ${ex.weightLb} lb` : ''}`);
+          detailParts.push(`${ex.minutes || 15} min`);
+          detailParts.push(`~${ex.caloriesBurned || 0} kcal`);
+          return `<li class="logged-item">
+            <div class="logged-info">
+              <div class="logged-title">
+                <span>${ex.type === 'cardio' ? '🏃' : ex.type === 'mobility' ? '🧘' : '🏋️'} ${escapeHtml(ex.name)}</span>
+              </div>
+              <div class="logged-macros">${detailParts.join(' · ')}</div>
+            </div>
+            <button class="icon-btn-sm" data-remove-exercise="${ex.id}" aria-label="Remove exercise">✕</button>
+          </li>`;
+        })
+        .join('');
+    }
+  }
+
+  function logExerciseToSelectedDate(ex) {
+    const prof = getActiveProfile();
+    const day = ensureDayEntry(prof, ui.selectedDate, ui.selectedDate === getTodayStr());
+    day.exercises.push({
+      id: uid('ex'),
+      name: ex.name,
+      type: ex.type || 'strength',
+      sets: ex.sets || null,
+      reps: ex.reps || null,
+      weightLb: ex.weightLb || null,
+      minutes: Number(ex.minutes) || 15,
+      caloriesBurned: Number(ex.caloriesBurned) || 80
+    });
+    saveState();
+    renderExerciseTab();
+    renderDashboard();
+    toast(`Logged "${ex.name}" (~${ex.caloriesBurned || 80} kcal)`);
+  }
+
+  function formatTimer(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateTimerDisplay() {
+    const el = document.getElementById('rest-timer-display');
+    if (el) el.textContent = formatTimer(ui.timerRemainingSec);
+  }
+
+  function playTimerDoneCue() {
+    try {
+      if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+      }
+    } catch (_) {}
+  }
+
+  async function runAiGenerateWorkout(requestText) {
+    const apiKey = getEffectiveApiKey();
+    const box = document.getElementById('ai-workout-preview');
+    if (!apiKey) {
+      toast('Add your free Google AI Studio key in Settings first!');
+      openSettingsModal(true);
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = `<p>✨ Building muscle-preserving workout with Gemini...</p>`;
+    try {
+      const prof = getActiveProfile();
+      const { workout, resolvedModel } = await window.LeanCutAI.generateWorkoutWithAI({
+        apiKey,
+        model: state.aiConfig.model,
+        request: requestText,
+        profile: prof
+      });
+      if (resolvedModel && resolvedModel !== state.aiConfig.model) {
+        state.aiConfig.model = resolvedModel;
+        saveState();
+      }
+      box.innerHTML = `
+        <strong>🏋️ ${escapeHtml(workout.title)}</strong>
+        <div class="muted-text">${workout.totalMinutes} min · Est. ${workout.estBurn} kcal burned</div>
+        <ul style="margin:4px 0 6px 18px;padding:0;font-size:0.84rem">
+          ${workout.exercises.map((e) => `<li><strong>${escapeHtml(e.name)}</strong> — ${e.sets ? `${e.sets}×${e.reps || 10}` : `${e.minutes}m`}${e.cue ? ` (${escapeHtml(e.cue)})` : ''}</li>`).join('')}
+        </ul>
+        <button type="button" id="btn-log-ai-workout" class="btn btn-primary full-width">+ Log This Workout Today</button>
+      `;
+      document.getElementById('btn-log-ai-workout')?.addEventListener('click', () => {
+        workout.exercises.forEach((ex) => logExerciseToSelectedDate(ex));
+        box.hidden = true;
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="status-msg err">${escapeHtml(err.message)}</div>`;
+    }
   }
 
   // ==================== TAB 2: LEADERBOARD ====================
@@ -1273,32 +1455,40 @@
     });
   }
 
-  async function runSmartAutoLog({ utterance = '', audioBlob = null }) {
+  async function runSmartAutoLog({ utterance = '', audioBlob = null, feedbackElId = 'smart-voice-feedback', inputElId = 'smart-voice-input' }) {
     const cleanText = utterance.trim();
     if (!cleanText && !audioBlob) {
-      toast('Say or type what you ate, felt, or need to buy!');
+      toast('Say or type what you ate, trained, felt, or need to buy!');
       return;
     }
 
-    const feedback = document.getElementById('smart-voice-feedback');
+    const feedback = document.getElementById(feedbackElId) || document.getElementById('smart-voice-feedback');
     const submitBtn = document.getElementById('btn-smart-autolog');
     const apiKey = getEffectiveApiKey();
 
     if (!apiKey) {
-      // Helpful local quick-match fallback if no Gemini key entered yet
       const q = cleanText.toLowerCase();
+      // Local quick navigation even without API key
+      if (/\b(open|go to|show)\b.*\b(exercise|workout)\b/.test(q)) { switchTab('exercise'); toast('Opened Exercise'); return; }
+      if (/\b(open|go to|show)\b.*\b(grocery|shop)\b/.test(q)) { switchTab('grocery'); toast('Opened Grocery'); return; }
+      if (/\b(open|go to|show)\b.*\b(meal|food|deal|leaderboard)\b/.test(q)) { switchTab('food'); toast('Opened Food & Deals'); return; }
+      if (/\b(open|go to|show)\b.*\b(coach|ai)\b/.test(q)) { switchTab('coach'); toast('Opened AI Coach'); return; }
+
       const localMeal = getAllMeals().find((m) => q && (m.name.toLowerCase().includes(q) || q.includes(m.name.toLowerCase().split(':')[0].slice(0, 14))));
       feedback.hidden = false;
       feedback.className = 'smart-feedback err';
       feedback.innerHTML = `
         <div class="smart-feedback-row">
-          <span>🔑 Connect your free Google AI Studio key to auto-lookup any food, symptom, or grocery item automatically.</span>
-          <button type="button" id="btn-fb-open-key" class="btn btn-primary" style="min-height:32px;padding:4px 10px;font-size:0.78rem">Add Free Key</button>
+          <span>🔑 Connect your free Google AI Studio key to auto-lookup any food, workout, symptom, or grocery item automatically.</span>
+          <button type="button" class="btn btn-primary btn-fb-open-key" style="min-height:32px;padding:4px 10px;font-size:0.78rem">Add Free Key</button>
         </div>
-        ${localMeal ? `<div class="smart-feedback-row"><span>Matched local meal: <strong>${escapeHtml(localMeal.name)}</strong> (${localMeal.protein}g P)</span><button type="button" id="btn-fb-local-log" class="btn btn-outline-sm">Log Locally</button></div>` : ''}
+        ${localMeal ? `<div class="smart-feedback-row"><span>Matched local meal: <strong>${escapeHtml(localMeal.name)}</strong> (${localMeal.protein}g P)</span><button type="button" class="btn btn-outline-sm btn-fb-local-log">Log Locally</button></div>` : ''}
       `;
-      document.getElementById('btn-fb-open-key')?.addEventListener('click', () => openSettingsModal(true));
-      document.getElementById('btn-fb-local-log')?.addEventListener('click', () => {
+      feedback.querySelector('.btn-fb-open-key')?.addEventListener('click', () => {
+        document.getElementById('modal-voice-command')?.close();
+        openSettingsModal(true);
+      });
+      feedback.querySelector('.btn-fb-local-log')?.addEventListener('click', () => {
         logMealEntryToSelectedDate({
           name: localMeal.name,
           protein: localMeal.protein,
@@ -1312,11 +1502,11 @@
       return;
     }
 
-    submitBtn.disabled = true;
+    if (submitBtn) submitBtn.disabled = true;
     setVoiceStatus('✨ AI Looking Up...', 'success');
     feedback.hidden = false;
     feedback.className = 'smart-feedback';
-    feedback.innerHTML = `<span>✨ Gemini is fetching nutrition, St. Louis prices &amp; logging automatically...</span>`;
+    feedback.innerHTML = `<span>✨ Gemini is looking up nutrition, workouts, prices &amp; logging automatically...</span>`;
 
     try {
       let audioBase64 = null;
@@ -1342,15 +1532,13 @@
         state.aiConfig.model = resolvedModel;
       }
 
-      if (result.transcript) {
-        document.getElementById('smart-voice-input').value = '';
-      }
+      const inpEl = document.getElementById(inputElId);
+      if (inpEl && result.transcript) inpEl.value = '';
 
       // Snapshot for 1-tap Undo
       const dateStr = ui.selectedDate;
       const day = ensureDayEntry(prof, dateStr, dateStr === getTodayStr());
-      const prevMeals = JSON.parse(JSON.stringify(day.meals));
-      const prevCheckIn = JSON.parse(JSON.stringify(day.checkIn));
+      const prevDaySnapshot = JSON.parse(JSON.stringify(day));
       const prevGrocery = JSON.parse(JSON.stringify(prof.groceryList));
       const prevScans = JSON.parse(JSON.stringify(prof.inbodyScans));
 
@@ -1371,13 +1559,35 @@
         loggedSummaries.push(`🍽️ ${m.name} (${m.protein}g P · ${m.calories} kcal · ${m.fiber}g F · $${m.cost.toFixed(2)})`);
       });
 
-      // 2. Auto-add groceries
+      // 2. Auto-log exercises
+      (result.exercises || []).forEach((ex) => {
+        day.exercises.push({
+          id: uid('ex'),
+          name: ex.name,
+          type: ex.type || 'strength',
+          sets: ex.sets || null,
+          reps: ex.reps || null,
+          weightLb: ex.weightLb || null,
+          minutes: ex.minutes || 15,
+          caloriesBurned: ex.caloriesBurned || 80
+        });
+        const det = ex.sets ? `${ex.sets}×${ex.reps || 10}${ex.weightLb ? `@${ex.weightLb}lb` : ''}` : `${ex.minutes}m`;
+        loggedSummaries.push(`🏋️ ${ex.name} (${det}, ~${ex.caloriesBurned} kcal)`);
+      });
+
+      // 3. Auto-log steps
+      if (result.steps) {
+        day.steps = result.steps;
+        loggedSummaries.push(`👟 ${result.steps.toLocaleString()} steps`);
+      }
+
+      // 4. Auto-add groceries
       (result.groceries || []).forEach((g) => {
         addGroceryItem(g);
         loggedSummaries.push(`🛒 ${g.name} → ${STORES[g.store]?.short || g.store} (~$${g.estPrice.toFixed(2)})`);
       });
 
-      // 3. Auto-update daily symptoms & check-in
+      // 5. Auto-update daily symptoms & check-in
       if (result.checkIn) {
         if (!day.checkIn) {
           day.checkIn = { energy: 0, hunger: 0, digestion: 0, sleep: 0, workout: '', symptoms: [], notes: '' };
@@ -1397,7 +1607,7 @@
         loggedSummaries.push(`🩺 Check-in updated${ci.symptoms?.length ? ` (${ci.symptoms.join(', ')})` : ''}`);
       }
 
-      // 4. Auto-log InBody scan if mentioned
+      // 6. Auto-log InBody scan if mentioned
       if (result.inbody && result.inbody.weight) {
         const latest = prof.inbodyScans[prof.inbodyScans.length - 1];
         prof.inbodyScans.push({
@@ -1410,16 +1620,23 @@
         loggedSummaries.push(`⚖️ InBody logged (${result.inbody.weight} lb${result.inbody.bf ? `, ${result.inbody.bf}% BF` : ''})`);
       }
 
+      // 7. Voice navigation
+      if (result.navigateTab) {
+        switchTab(result.navigateTab);
+        loggedSummaries.push(`📍 Opened ${result.navigateTab}`);
+        document.getElementById('modal-voice-command')?.close();
+      }
+
       if (!loggedSummaries.length) {
         feedback.className = 'smart-feedback err';
-        feedback.innerHTML = `<span>Could not detect a food, symptom, or grocery item in "${escapeHtml(result.transcript || cleanText)}". Try saying e.g. "2 boiled eggs and Greek yogurt".</span>`;
+        feedback.innerHTML = `<span>Could not detect a meal, workout, symptom, or grocery item in "${escapeHtml(result.transcript || cleanText)}".</span>`;
         setVoiceStatus('Ready', 'muted');
         return;
       }
 
       ui.lastAutoLogUndo = () => {
         const p = getActiveProfile();
-        p.logsByDate[dateStr] = { meals: prevMeals, checkIn: prevCheckIn };
+        p.logsByDate[dateStr] = prevDaySnapshot;
         p.groceryList = prevGrocery;
         p.inbodyScans = prevScans;
         saveState();
@@ -1436,12 +1653,12 @@
       feedback.innerHTML = `
         <div class="smart-feedback-row">
           <strong>✓ Auto-logged from "${escapeHtml(result.transcript || cleanText)}"</strong>
-          <button type="button" id="btn-undo-autolog" class="btn btn-outline-sm">↺ Undo</button>
+          <button type="button" class="btn btn-outline-sm btn-undo-autolog">↺ Undo</button>
         </div>
         <div class="smart-feedback-tags">${loggedSummaries.map((s) => `<span class="badge badge-success">${escapeHtml(s)}</span>`).join('')}</div>
         ${result.dietWarning ? `<div class="status-msg err">⚠️ Diet check: ${escapeHtml(result.dietWarning)}</div>` : ''}
       `;
-      document.getElementById('btn-undo-autolog')?.addEventListener('click', () => {
+      feedback.querySelector('.btn-undo-autolog')?.addEventListener('click', () => {
         if (ui.lastAutoLogUndo) ui.lastAutoLogUndo();
       });
       toast(`Auto-logged ${loggedSummaries.length} item${loggedSummaries.length === 1 ? '' : 's'}!`);
@@ -1450,7 +1667,7 @@
       feedback.innerHTML = `<span>AI Auto-Log failed: ${escapeHtml(err.message)}</span>`;
       setVoiceStatus('Error', 'deal');
     } finally {
-      submitBtn.disabled = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   }
 
@@ -1747,6 +1964,182 @@
     document.getElementById('btn-open-log-modal').addEventListener('click', () => openLogModal('presets'));
     document.getElementById('btn-open-ai-log').addEventListener('click', () => openLogModal('ai'));
     document.getElementById('btn-quick-custom').addEventListener('click', () => openLogModal('manual'));
+    document.getElementById('btn-goto-exercise').addEventListener('click', () => switchTab('exercise'));
+
+    // Segmented Food & Deals sub-tabs
+    document.querySelectorAll('[data-food-sub]').forEach((btn) => {
+      btn.addEventListener('click', () => switchFoodSubTab(btn.dataset.foodSub));
+    });
+
+    // Install App Banner (WebAPK prompt)
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      ui.deferredInstallPrompt = e;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+      if (!isStandalone) {
+        const banner = document.getElementById('install-app-banner');
+        if (banner) banner.hidden = false;
+      }
+    });
+    window.addEventListener('appinstalled', () => {
+      ui.deferredInstallPrompt = null;
+      const banner = document.getElementById('install-app-banner');
+      if (banner) banner.hidden = true;
+      toast('LeanCut STL installed to your phone! 🎉');
+    });
+    document.getElementById('btn-install-app').addEventListener('click', async () => {
+      if (!ui.deferredInstallPrompt) return;
+      ui.deferredInstallPrompt.prompt();
+      await ui.deferredInstallPrompt.userChoice;
+      ui.deferredInstallPrompt = null;
+      document.getElementById('install-app-banner').hidden = true;
+    });
+    document.getElementById('btn-dismiss-install').addEventListener('click', () => {
+      document.getElementById('install-app-banner').hidden = true;
+    });
+
+    // Floating Voice Command FAB & Bottom Sheet
+    document.getElementById('btn-fab-voice').addEventListener('click', () => {
+      const dlg = document.getElementById('modal-voice-command');
+      document.getElementById('sheet-voice-feedback').hidden = true;
+      document.getElementById('sheet-voice-status').textContent = 'Listening... speak your meal, workout, steps, or grocery!';
+      dlg.showModal();
+      // Start listening automatically on 1 tap!
+      setTimeout(() => document.getElementById('btn-sheet-mic').click(), 80);
+    });
+    attachVoiceButton('btn-sheet-mic', 'sheet-voice-input', {
+      onFinal: (text) => {
+        document.getElementById('sheet-voice-status').textContent = `Heard: "${text}"`;
+        runSmartAutoLog({ utterance: text, feedbackElId: 'sheet-voice-feedback', inputElId: 'sheet-voice-input' });
+      },
+      onAudioFallback: (blob) => {
+        document.getElementById('sheet-voice-status').textContent = 'Processing voice recording...';
+        runSmartAutoLog({ audioBlob: blob, feedbackElId: 'sheet-voice-feedback', inputElId: 'sheet-voice-input' });
+      }
+    });
+    document.getElementById('form-sheet-voice').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSmartAutoLog({
+        utterance: document.getElementById('sheet-voice-input').value,
+        feedbackElId: 'sheet-voice-feedback',
+        inputElId: 'sheet-voice-input'
+      });
+    });
+    document.querySelectorAll('[data-voice-example]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const text = btn.dataset.voiceExample;
+        document.getElementById('sheet-voice-input').value = text;
+        runSmartAutoLog({ utterance: text, feedbackElId: 'sheet-voice-feedback', inputElId: 'sheet-voice-input' });
+      });
+    });
+
+    // Exercise Tab Controls
+    document.querySelectorAll('[data-add-steps]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prof = getActiveProfile();
+        const day = ensureDayEntry(prof, ui.selectedDate, ui.selectedDate === getTodayStr());
+        day.steps = (Number(day.steps) || 0) + Number(btn.dataset.addSteps);
+        saveState();
+        renderExerciseTab();
+        renderDashboard();
+        toast(`Steps: ${day.steps.toLocaleString()}`);
+      });
+    });
+    document.getElementById('btn-set-steps').addEventListener('click', () => {
+      const val = Number(document.getElementById('input-steps-exact').value);
+      if (isNaN(val) || val < 0) return;
+      const prof = getActiveProfile();
+      const day = ensureDayEntry(prof, ui.selectedDate, ui.selectedDate === getTodayStr());
+      day.steps = Math.round(val);
+      saveState();
+      document.getElementById('input-steps-exact').value = '';
+      renderExerciseTab();
+      renderDashboard();
+      toast(`Steps set to ${day.steps.toLocaleString()}`);
+    });
+    document.getElementById('exercise-presets-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-preset-ex]');
+      if (!btn) return;
+      const preset = EXERCISE_PRESETS[Number(btn.dataset.presetEx)];
+      if (preset) logExerciseToSelectedDate(preset);
+    });
+    document.getElementById('logged-exercises-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-exercise]');
+      if (!btn) return;
+      const prof = getActiveProfile();
+      const day = ensureDayEntry(prof, ui.selectedDate, false);
+      day.exercises = (day.exercises || []).filter((ex) => ex.id !== btn.dataset.removeExercise);
+      saveState();
+      renderExerciseTab();
+      renderDashboard();
+      toast('Removed exercise');
+    });
+    document.getElementById('form-manual-exercise').addEventListener('submit', (e) => {
+      e.preventDefault();
+      logExerciseToSelectedDate({
+        name: document.getElementById('ex-manual-name').value.trim(),
+        type: document.getElementById('ex-manual-type').value,
+        sets: Number(document.getElementById('ex-manual-sets').value) || null,
+        reps: Number(document.getElementById('ex-manual-reps').value) || null,
+        weightLb: Number(document.getElementById('ex-manual-weight').value) || null,
+        minutes: Number(document.getElementById('ex-manual-min').value) || 20,
+        caloriesBurned: Number(document.getElementById('ex-manual-burn').value) || 120
+      });
+      e.target.reset();
+    });
+    document.getElementById('form-ai-exercise').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSmartAutoLog({
+        utterance: document.getElementById('ai-exercise-input').value,
+        feedbackElId: 'exercise-voice-feedback',
+        inputElId: 'ai-exercise-input'
+      });
+    });
+    attachVoiceButton('btn-voice-exercise', 'ai-exercise-input', {
+      onFinal: (text) => runSmartAutoLog({ utterance: text, feedbackElId: 'exercise-voice-feedback', inputElId: 'ai-exercise-input' }),
+      onAudioFallback: (blob) => runSmartAutoLog({ audioBlob: blob, feedbackElId: 'exercise-voice-feedback', inputElId: 'ai-exercise-input' })
+    });
+    document.querySelectorAll('[data-ai-workout]').forEach((btn) => {
+      btn.addEventListener('click', () => runAiGenerateWorkout(btn.dataset.aiWorkout));
+    });
+
+    // Gym Rest Timer
+    document.querySelectorAll('[data-timer-sec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (ui.timerInterval) { clearInterval(ui.timerInterval); ui.timerInterval = null; document.getElementById('btn-timer-toggle').textContent = 'Start'; }
+        ui.timerTargetSec = Number(btn.dataset.timerSec);
+        ui.timerRemainingSec = ui.timerTargetSec;
+        document.querySelectorAll('[data-timer-sec]').forEach((b) => b.classList.toggle('active', b === btn));
+        updateTimerDisplay();
+      });
+    });
+    document.getElementById('btn-timer-toggle').addEventListener('click', (e) => {
+      if (ui.timerInterval) {
+        clearInterval(ui.timerInterval);
+        ui.timerInterval = null;
+        e.currentTarget.textContent = 'Start';
+      } else {
+        if (ui.timerRemainingSec <= 0) ui.timerRemainingSec = ui.timerTargetSec;
+        e.currentTarget.textContent = 'Pause';
+        ui.timerInterval = setInterval(() => {
+          ui.timerRemainingSec--;
+          updateTimerDisplay();
+          if (ui.timerRemainingSec <= 0) {
+            clearInterval(ui.timerInterval);
+            ui.timerInterval = null;
+            document.getElementById('btn-timer-toggle').textContent = 'Start';
+            playTimerDoneCue();
+            toast('⏱️ Rest complete — next set!');
+          }
+        }, 1000);
+      }
+    });
+    document.getElementById('btn-timer-reset').addEventListener('click', () => {
+      if (ui.timerInterval) { clearInterval(ui.timerInterval); ui.timerInterval = null; }
+      ui.timerRemainingSec = ui.timerTargetSec;
+      document.getElementById('btn-timer-toggle').textContent = 'Start';
+      updateTimerDisplay();
+    });
 
     document.getElementById('btn-reset-day').addEventListener('click', () => {
       const prof = getActiveProfile();
@@ -2417,10 +2810,12 @@
     applyTheme();
     renderHeader();
     renderDashboard();
+    renderExerciseTab();
     renderLeaderboard();
     renderMealsTab();
     renderGroceryTab();
     renderCoachTab();
+    updateTimerDisplay();
   }
 
   function registerServiceWorker() {

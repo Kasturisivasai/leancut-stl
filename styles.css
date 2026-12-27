@@ -1892,6 +1892,208 @@ dialog.modal-sm { width: min(440px, calc(100vw - 20px)); }
   font-size: 0.88rem;
 }
 
+/* ==================== INSTALL BANNER, ACCORDIONS, EXERCISE & VOICE FAB ==================== */
+.install-banner {
+  max-width: 1180px;
+  margin: 10px auto 0;
+  padding: 10px 14px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, transparent);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.install-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.84rem;
+}
+
+.install-banner-text span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.voice-card-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dash-activity-pill {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean Collapsible Accordion Cards */
+.accordion-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.accordion-summary {
+  list-style: none;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.accordion-summary::-webkit-details-marker { display: none; }
+
+.accordion-body {
+  padding: 0 16px 16px;
+}
+
+/* Segmented Sub-Tab Switcher (Food & Deals) */
+.segmented-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 10px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.seg-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+[data-theme="dark"] .seg-btn.active { color: #052e16; }
+
+.subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.subpanel[hidden] { display: none !important; }
+
+/* Exercise Tab */
+.exercise-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.steps-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.steps-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.steps-input {
+  width: 112px;
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 0.84rem;
+}
+
+.workout-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.timer-display {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Floating Voice Command FAB */
+.voice-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--mobile-nav-h) + 16px + env(safe-area-inset-bottom));
+  z-index: 48;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, var(--primary), var(--sky));
+  color: #ffffff;
+  font-size: 1.5rem;
+  box-shadow: 0 8px 24px rgba(5, 150, 105, 0.42);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+
+.voice-fab:hover { transform: scale(1.06); }
+.voice-fab:active { transform: scale(0.94); }
+
+@media (min-width: 768px) {
+  .voice-fab {
+    right: 26px;
+    bottom: 26px;
+  }
+}
+
+.voice-sheet-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.mic-btn-xl {
+  width: 76px;
+  height: 76px;
+  font-size: 2rem;
+}
+
+.voice-sheet-status {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* ==================== TOASTS ==================== */
 .toast-container {
   position: fixed;
