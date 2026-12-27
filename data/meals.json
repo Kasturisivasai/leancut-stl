@@ -1,0 +1,240 @@
+{
+  "lastUpdated": "2026-12-26",
+  "dietRule": "Eggetarian (eggs + vegetarian). Strictly NO liquid milk.",
+  "meals": [
+    {
+      "id": "morning-whey-anchor",
+      "name": "Morning Anchor: Whey Protein Shake",
+      "category": "Morning Anchor",
+      "prepMinutes": 1,
+      "protein": 25,
+      "calories": 120,
+      "fiber": 0,
+      "estCost": 1.00,
+      "stores": ["costco", "target"],
+      "tags": ["No-Cook", "Zero Milk", "Daily Anchor"],
+      "description": "1 scoop Ascent or ON Gold Standard Whey shaken with 10 oz cold water and ice.",
+      "steps": [
+        "Add 10 oz cold water and 3-4 ice cubes to shaker bottle (no milk).",
+        "Add 1 level scoop Ascent or ON Gold Standard Whey.",
+        "Shake vigorously for 15 seconds and drink."
+      ],
+      "ingredients": [
+        { "name": "Ascent / ON Gold Standard Whey Protein", "store": "costco", "qty": "1 tub/bag", "estPrice": 1.00 }
+      ]
+    },
+    {
+      "id": "egg-white-scramble-toast",
+      "name": "Egg White & Whole Egg Scramble + High-Fiber Toast",
+      "category": "Savory Fast",
+      "prepMinutes": 8,
+      "protein": 34,
+      "calories": 350,
+      "fiber": 16,
+      "estCost": 1.95,
+      "stores": ["aldi", "costco", "walmart"],
+      "tags": ["High-Protein", "High-Fiber", "Zero Milk"],
+      "description": "2 whole eggs + 1/2 cup liquid egg whites scrambled with spinach over 2 slices high-fiber toast.",
+      "steps": [
+        "Spray nonstick skillet and warm 1 cup chopped spinach for 60 seconds.",
+        "Whisk 2 whole eggs with 1/2 cup liquid egg whites, salt, pepper, and chili flakes (no milk).",
+        "Scramble on medium-low heat 3-4 min until softly set.",
+        "Serve alongside 2 slices toasted Aldi High-Fiber Wheat Bread."
+      ],
+      "ingredients": [
+        { "name": "Large Eggs (12 ct)", "store": "aldi", "qty": "1 dozen", "estPrice": 1.95 },
+        { "name": "Liquid Egg Whites", "store": "costco", "qty": "1 carton", "estPrice": 2.00 },
+        { "name": "Keto-Friendly High-Fiber Wheat Bread", "store": "aldi", "qty": "1 loaf", "estPrice": 3.99 },
+        { "name": "Frozen Chopped Spinach", "store": "walmart", "qty": "1 bag", "estPrice": 1.18 }
+      ]
+    },
+    {
+      "id": "savory-yogurt-cottage-bowl",
+      "name": "Savory Spiced Greek Yogurt & Cottage Cheese Bowl",
+      "category": "No-Cook Bowl",
+      "prepMinutes": 3,
+      "protein": 33,
+      "calories": 260,
+      "fiber": 6,
+      "estCost": 1.45,
+      "stores": ["costco", "aldi", "tirupati"],
+      "tags": ["No-Cook", "High-Protein", "Gut-Friendly"],
+      "description": "Creamy raita-inspired high-protein bowl topped with chia seeds, roasted cumin, chaat masala, and cucumber.",
+      "steps": [
+        "Combine 3/4 cup Nonfat Plain Greek Yogurt + 1/2 cup Low-Fat Cottage Cheese in a bowl.",
+        "Stir in 1 tbsp chia seeds, pinch of roasted jeera (cumin), chaat masala, black salt, and diced cucumber.",
+        "Optional: top with chopped cilantro and green chili for a fresh Indian-style crunch."
+      ],
+      "ingredients": [
+        { "name": "Nonfat Plain Greek Yogurt (48 oz)", "store": "costco", "qty": "1 tub", "estPrice": 4.96 },
+        { "name": "Low-Fat 2% Cottage Cheese (24 oz)", "store": "aldi", "qty": "1 tub", "estPrice": 2.65 },
+        { "name": "Organic Chia Seeds", "store": "aldi", "qty": "1 pouch", "estPrice": 4.49 },
+        { "name": "Chaat Masala & Roasted Cumin", "store": "tirupati", "qty": "1 pack", "estPrice": 2.29 }
+      ]
+    },
+    {
+      "id": "paneer-bhurji-10min",
+      "name": "10-Min High-Protein Paneer Bhurji",
+      "category": "Indian-Style",
+      "prepMinutes": 10,
+      "protein": 31,
+      "calories": 410,
+      "fiber": 6,
+      "estCost": 2.60,
+      "stores": ["tirupati", "costco", "walmart"],
+      "tags": ["Indian-Style", "High-Protein", "Skillet"],
+      "description": "Crumbled fresh paneer tossed with onion, tomato, turmeric, ginger-garlic paste, and frozen spinach for volume.",
+      "steps": [
+        "Crumble 160g (about 1/2 block) paneer with fingers.",
+        "Saute chopped onion, 1 tsp ginger-garlic paste, and diced tomato in 1 tsp oil for 3 min.",
+        "Add turmeric, Kashmiri chili powder, garam masala, and 1 cup spinach; cook 2 min.",
+        "Fold in crumbled paneer, salt, and lemon juice; toss 3 min and top with cilantro."
+      ],
+      "ingredients": [
+        { "name": "Fresh Paneer Block (14 oz)", "store": "tirupati", "qty": "1 block", "estPrice": 4.49 },
+        { "name": "Ginger-Garlic Paste & Garam Masala", "store": "tirupati", "qty": "1 jar", "estPrice": 3.49 },
+        { "name": "Frozen Chopped Spinach", "store": "walmart", "qty": "1 bag", "estPrice": 1.18 }
+      ]
+    },
+    {
+      "id": "black-bean-egg-burrito-bowl",
+      "name": "Microwave Black Bean & Egg Burrito Bowl",
+      "category": "Savory Fast",
+      "prepMinutes": 6,
+      "protein": 31,
+      "calories": 410,
+      "fiber": 14,
+      "estCost": 1.65,
+      "stores": ["aldi", "walmart"],
+      "tags": ["Budget King", "High-Fiber", "6-Min"],
+      "description": "Warm cumin-spiced black beans topped with 2 eggs + 1/3 cup egg whites, salsa, and a dollop of Greek yogurt.",
+      "steps": [
+        "Rinse 1 cup (about 2/3 can) Aldi black beans; microwave 90 sec with cumin, garlic powder, and salsa.",
+        "Quick-scramble 2 whole eggs + 1/3 cup egg whites (in microwave mug or hot pan, 2 min).",
+        "Combine in bowl and top with 2 tbsp Plain Greek Yogurt (sour cream swap) and hot sauce."
+      ],
+      "ingredients": [
+        { "name": "Canned Black Beans (15 oz)", "store": "aldi", "qty": "2 cans", "estPrice": 1.50 },
+        { "name": "Large Eggs (12 ct)", "store": "aldi", "qty": "1 dozen", "estPrice": 1.95 },
+        { "name": "Nonfat Plain Greek Yogurt (32 oz)", "store": "aldi", "qty": "1 tub", "estPrice": 2.79 },
+        { "name": "Chunky Salsa", "store": "walmart", "qty": "1 jar", "estPrice": 2.18 }
+      ]
+    },
+    {
+      "id": "tirupati-moong-dal-bowl",
+      "name": "Tirupati Moong Dal Tadka Batch Bowl",
+      "category": "Indian-Style",
+      "prepMinutes": 15,
+      "protein": 26,
+      "calories": 370,
+      "fiber": 14,
+      "estCost": 0.95,
+      "stores": ["tirupati", "aldi"],
+      "tags": ["Under $1", "Batch-Friendly", "High-Fiber"],
+      "description": "Hearty protein-rich yellow moong dal paired with 2 tbsp Greek yogurt or 1 boiled egg for a complete amino profile.",
+      "steps": [
+        "Rinse 1/2 cup dry moong dal; pressure cook (Instant Pot 6 min) or simmer 15 min with turmeric and salt.",
+        "Quick tadka: bloom cumin seeds, hing, garlic, and chili in 1/2 tsp oil/ghee and pour over dal.",
+        "Serve in a deep bowl with 1/4 cup cottage cheese or 1 sliced boiled egg on the side for extra protein."
+      ],
+      "ingredients": [
+        { "name": "Dry Moong Dal — Split Yellow (4 lb)", "store": "tirupati", "qty": "1 bag", "estPrice": 5.99 },
+        { "name": "Cumin Seeds & Hing (Tadka Spices)", "store": "tirupati", "qty": "1 pack", "estPrice": 2.49 },
+        { "name": "Large Eggs (12 ct)", "store": "aldi", "qty": "1 dozen", "estPrice": 1.95 }
+      ]
+    },
+    {
+      "id": "chia-whey-overnight-cup",
+      "name": "Chia + Whey Overnight Cup (Water-Based)",
+      "category": "No-Cook Bowl",
+      "prepMinutes": 3,
+      "protein": 32,
+      "calories": 280,
+      "fiber": 10,
+      "estCost": 1.35,
+      "stores": ["costco", "aldi"],
+      "tags": ["No-Cook", "Zero Milk", "Fiber Boost"],
+      "description": "Strictly milk-free pudding: 1 scoop whey shaken in cold water, thickened with chia seeds and a Greek yogurt swirl.",
+      "steps": [
+        "Shake 1 scoop whey protein with 6 oz cold water until completely smooth (no liquid milk).",
+        "Pour into a jar, stir in 2 tbsp chia seeds + pinch of cinnamon; let sit 5 min and stir again to prevent clumps.",
+        "Chill 2+ hours or overnight; top with 1/4 cup Plain Greek Yogurt before eating."
+      ],
+      "ingredients": [
+        { "name": "Ascent / ON Gold Standard Whey Protein", "store": "costco", "qty": "1 tub/bag", "estPrice": 1.00 },
+        { "name": "Organic Black Chia Seeds (3 lb)", "store": "costco", "qty": "1 bag", "estPrice": 10.49 },
+        { "name": "Nonfat Plain Greek Yogurt (32 oz)", "store": "aldi", "qty": "1 tub", "estPrice": 2.79 }
+      ]
+    },
+    {
+      "id": "masala-tofu-edamame-bowl",
+      "name": "Crispy Pan-Seared Masala Tofu & Edamame Bowl",
+      "category": "Indian-Style",
+      "prepMinutes": 12,
+      "protein": 31,
+      "calories": 340,
+      "fiber": 8,
+      "estCost": 1.85,
+      "stores": ["aldi", "schnucks", "tirupati"],
+      "tags": ["Lean Cut", "Plant Protein", "High-Volume"],
+      "description": "Golden spiced extra-firm tofu cubes tossed with steamable shelled edamame and tandoori/chaat spice.",
+      "steps": [
+        "Press and cube 1/2 block (7 oz) extra-firm tofu; pat dry with paper towel.",
+        "Pan-sear or air-fry 8-10 min with 1 tsp oil, tandoori masala, turmeric, and garlic powder until crisp.",
+        "Microwave 2/3 cup shelled edamame (3 min), toss everything together with lime juice and chili flakes."
+      ],
+      "ingredients": [
+        { "name": "Extra-Firm Tofu (14 oz)", "store": "aldi", "qty": "1 block", "estPrice": 1.79 },
+        { "name": "Shelled Steamable Edamame (16 oz)", "store": "schnucks", "qty": "1 bag", "estPrice": 2.49 },
+        { "name": "Tandoori Masala Spice Blend", "store": "tirupati", "qty": "1 box", "estPrice": 2.29 }
+      ]
+    },
+    {
+      "id": "egg-cottage-high-fiber-wrap",
+      "name": "High-Fiber Egg & Cottage Cheese Wrap",
+      "category": "Savory Fast",
+      "prepMinutes": 7,
+      "protein": 36,
+      "calories": 345,
+      "fiber": 17,
+      "estCost": 2.05,
+      "stores": ["aldi", "schnucks", "costco"],
+      "tags": ["36g Protein", "17g Fiber", "Handheld"],
+      "description": "Fluffy cottage-cheese-folded egg scramble wrapped in a Mission Carb Balance high-fiber tortilla.",
+      "steps": [
+        "Whisk 2 whole eggs + 1/3 cup liquid egg whites + 1/2 cup low-fat cottage cheese + black pepper.",
+        "Scramble in a nonstick skillet 4 min (cottage cheese melts into ultra-creamy curds).",
+        "Spoon into a warmed Carb Balance tortilla with hot sauce or salsa, roll tightly, and toast seam-side down 30 sec."
+      ],
+      "ingredients": [
+        { "name": "Carb Balance High-Fiber Tortillas (8 ct)", "store": "schnucks", "qty": "1 pack", "estPrice": 4.49 },
+        { "name": "Large Eggs (12 ct)", "store": "aldi", "qty": "1 dozen", "estPrice": 1.95 },
+        { "name": "Low-Fat 2% Cottage Cheese (3 lb)", "store": "costco", "qty": "1 tub", "estPrice": 5.80 },
+        { "name": "Liquid Egg Whites", "store": "costco", "qty": "1 carton", "estPrice": 2.00 }
+      ]
+    },
+    {
+      "id": "desk-saver-string-yogurt-psyllium",
+      "name": "2-Min Desk Saver: String Cheese + Greek Yogurt + Psyllium Cooler",
+      "category": "No-Cook Bowl",
+      "prepMinutes": 2,
+      "protein": 30,
+      "calories": 230,
+      "fiber": 7,
+      "estCost": 1.55,
+      "stores": ["aldi", "target", "costco"],
+      "tags": ["2-Min", "No-Cook", "Cut Emergency"],
+      "description": "Zero-cooking rescue combo: 2 light string cheese sticks + 3/4 cup Greek yogurt + lemon psyllium fiber water.",
+      "steps": [
+        "Grab 2 Light Mozzarella String Cheese sticks + 3/4 cup Nonfat Plain Greek Yogurt (add cinnamon or chaat masala).",
+        "In a tall glass, stir 1 tbsp psyllium husk into 12 oz cold water with a squeeze of lemon and drink immediately.",
+        "Follow with an extra glass of plain water to keep digestion smooth."
+      ],
+      "ingredients": [
+        { "name": "Light Mozzarella String Cheese (12 ct)", "store": "aldi", "qty": "1 pack", "estPrice": 3.19 },
+        { "name": "Nonfat Plain Greek Yogurt (48 oz)", "store": "costco", "qty": "1 tub", "estPrice": 4.96 },
+        { "name": "Psyllium Husk Powder (12 oz)", "store": "target", "qty": "1 jar", "estPrice": 8.99 }
+      ]
+    }
+  ]
+}

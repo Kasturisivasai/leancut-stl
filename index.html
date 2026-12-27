@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#059669">
+  <meta name="description" content="LeanCut STL — Mobile-first nutrition tracker, St. Louis protein-per-dollar leaderboard, quick 15-min meals, store grocery list, and Gemini AI wellness coach.">
+  <title>LeanCut STL — Nutrition, Protein/$ &amp; AI Coach</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Top App Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" width="34" height="34">
+        <div class="brand-text">
+          <h1>LeanCut <span class="accent">STL</span></h1>
+          <span id="header-diet-badge" class="diet-pill">Eggetarian · No Liquid Milk</span>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <button class="nav-btn active" data-tab="dashboard" role="tab" aria-selected="true">Today</button>
+        <button class="nav-btn" data-tab="leaderboard" role="tab" aria-selected="false">Protein/$</button>
+        <button class="nav-btn" data-tab="meals" role="tab" aria-selected="false">Quick Meals</button>
+        <button class="nav-btn" data-tab="grocery" role="tab" aria-selected="false">
+          Grocery <span class="nav-badge" id="desktop-grocery-badge" hidden>0</span>
+        </button>
+        <button class="nav-btn" data-tab="coach" role="tab" aria-selected="false">✨ AI Coach</button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btn-open-profiles" class="profile-chip" title="Switch or manage profiles">
+          <span id="active-profile-avatar" class="profile-avatar">🥚</span>
+          <span id="active-profile-name" class="profile-name">My Cut</span>
+          <span class="chevron" aria-hidden="true">▾</span>
+        </button>
+        <button id="btn-theme-toggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle theme">
+          <span id="theme-icon">🌙</span>
+        </button>
+        <button id="btn-open-settings" class="icon-btn settings-btn" title="Settings &amp; AI Studio Key" aria-label="Open Settings">
+          <span aria-hidden="true">⚙️</span>
+          <span id="ai-key-dot" class="status-dot" title="AI Studio key status"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Subtle Data Fallback Banner (shown only if file:// CORS blocks fetch) -->
+  <div id="fallback-banner" class="info-banner" hidden>
+    <span>Running in offline/local <code>file://</code> fallback mode with bundled STL dataset.</span>
+    <button id="btn-dismiss-banner" class="text-btn" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="app-main">
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="panel-dashboard" class="tab-panel active" role="tabpanel" aria-label="Today's Dashboard">
+      <!-- Date Switcher & 7-Day Strip -->
+      <div class="date-bar card">
+        <div class="date-controls">
+          <button id="btn-prev-day" class="icon-btn-sm" aria-label="Previous day">‹</button>
+          <div class="date-center">
+            <label for="date-picker" class="sr-only">Select date</label>
+            <input type="date" id="date-picker" class="date-input">
+            <span id="date-human-label" class="date-human">Today</span>
+          </div>
+          <button id="btn-next-day" class="icon-btn-sm" aria-label="Next day">›</button>
+          <button id="btn-jump-today" class="pill-btn-sm" hidden>Today</button>
+        </div>
+        <div id="week-day-strip" class="week-strip" aria-label="Past 7 days"></div>
+      </div>
+
+      <!-- Daily Macro Rings & Cost -->
+      <div class="card macro-hero">
+        <div class="card-header-row">
+          <div>
+            <h2>Daily Nutrition Targets</h2>
+            <p id="remaining-summary" class="muted-text">Loading daily totals...</p>
+          </div>
+          <div class="hero-actions">
+            <button id="btn-open-log-modal" class="btn btn-primary">+ Log Meal</button>
+            <button id="btn-open-ai-log" class="btn btn-soft-accent" title="Describe what you ate with Gemini AI">✨ AI Log</button>
+            <button id="btn-reset-day" class="btn btn-ghost-danger" title="Reset selected day back to Morning Anchor">↺ New Day</button>
+          </div>
+        </div>
+
+        <div class="rings-grid">
+          <div class="ring-card" data-metric="protein">
+            <svg class="progress-ring" viewBox="0 0 110 110" aria-hidden="true">
+              <circle class="ring-track" cx="55" cy="55" r="46"></circle>
+              <circle id="ring-protein" class="ring-fill ring-protein" cx="55" cy="55" r="46"></circle>
+            </svg>
+            <div class="ring-center">
+              <span id="val-protein" class="ring-value">0g</span>
+              <span id="tgt-protein" class="ring-target">/ 125g</span>
+            </div>
+            <div class="ring-label">Protein</div>
+          </div>
+
+          <div class="ring-card" data-metric="calories">
+            <svg class="progress-ring" viewBox="0 0 110 110" aria-hidden="true">
+              <circle class="ring-track" cx="55" cy="55" r="46"></circle>
+              <circle id="ring-calories" class="ring-fill ring-calories" cx="55" cy="55" r="46"></circle>
+            </svg>
+            <div class="ring-center">
+              <span id="val-calories" class="ring-value">0</span>
+              <span id="tgt-calories" class="ring-target">/ 1,850</span>
+            </div>
+            <div class="ring-label">Calories</div>
+          </div>
+
+          <div class="ring-card" data-metric="fiber">
+            <svg class="progress-ring" viewBox="0 0 110 110" aria-hidden="true">
+              <circle class="ring-track" cx="55" cy="55" r="46"></circle>
+              <circle id="ring-fiber" class="ring-fill ring-fiber" cx="55" cy="55" r="46"></circle>
+            </svg>
+            <div class="ring-center">
+              <span id="val-fiber" class="ring-value">0g</span>
+              <span id="tgt-fiber" class="ring-target">/ 35g</span>
+            </div>
+            <div class="ring-label">Fiber</div>
+          </div>
+
+          <div class="cost-card">
+            <div class="cost-top">
+              <span class="cost-label">Est. Food Cost</span>
+              <span id="val-cost" class="cost-value">$0.00</span>
+            </div>
+            <div class="progress-bar-track">
+              <div id="bar-cost" class="progress-bar-fill bar-cost" style="width: 0%"></div>
+            </div>
+            <div class="cost-meta">
+              <span id="tgt-cost">Budget: $10.00/day</span>
+              <span id="val-efficiency" class="efficiency-pill">— g P/$1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column Dashboard Body -->
+      <div class="dashboard-grid">
+        <!-- Logged Meals -->
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>Logged Meals</h3>
+              <p class="muted-text" id="logged-count-label">0 items logged</p>
+            </div>
+            <button id="btn-quick-custom" class="btn btn-outline-sm">+ Custom</button>
+          </div>
+          <div id="quick-add-bar" class="quick-add-strip" aria-label="One-tap quick log meals"></div>
+          <ul id="logged-meals-list" class="logged-list"></ul>
+        </div>
+
+        <!-- Daily Symptoms & Wellness Check-In -->
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>Daily Symptoms &amp; Check-In</h3>
+              <p class="muted-text">Helps AI Coach spot food-symptom patterns</p>
+            </div>
+            <span id="checkin-saved-badge" class="badge badge-muted">Not logged</span>
+          </div>
+
+          <div class="checkin-ratings">
+            <div class="rating-row">
+              <span class="rating-label">Energy</span>
+              <div class="rating-pills" data-rating="energy"></div>
+            </div>
+            <div class="rating-row">
+              <span class="rating-label">Hunger Control</span>
+              <div class="rating-pills" data-rating="hunger"></div>
+            </div>
+            <div class="rating-row">
+              <span class="rating-label">Digestion</span>
+              <div class="rating-pills" data-rating="digestion"></div>
+            </div>
+            <div class="rating-row">
+              <span class="rating-label">Sleep</span>
+              <div class="rating-pills" data-rating="sleep"></div>
+            </div>
+          </div>
+
+          <div class="checkin-block">
+            <span class="field-mini-label">Workout</span>
+            <div id="workout-chips" class="chip-wrap"></div>
+          </div>
+
+          <div class="checkin-block">
+            <span class="field-mini-label">Symptoms / How you felt</span>
+            <div id="symptom-chips" class="chip-wrap"></div>
+          </div>
+
+          <div class="checkin-note-row">
+            <input type="text" id="checkin-notes" class="input" placeholder="Quick note (e.g., bloated after late paneer, felt great on 35g fiber)...">
+            <button id="btn-save-checkin" class="btn btn-primary">Save</button>
+          </div>
+
+          <div class="checkin-footer">
+            <button id="btn-goto-ai-symptoms" class="text-link-btn">✨ Ask AI Coach to analyze my week &amp; symptoms →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Dashboard Grid: 7-Day Trend + InBody Composition -->
+      <div class="dashboard-grid">
+        <!-- 7-Day Weekly Summary -->
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>7-Day Nutrition Snapshot</h3>
+              <p class="muted-text">Rolling averages across logged days</p>
+            </div>
+            <span id="weekly-streak-badge" class="badge badge-success">0/7 hit</span>
+          </div>
+          <div class="mini-stats-grid" id="weekly-mini-stats"></div>
+          <div class="chart-wrap">
+            <div class="chart-caption">Daily Protein (g) vs Target — Last 7 Days</div>
+            <div id="weekly-protein-bars" class="bar-chart"></div>
+          </div>
+        </div>
+
+        <!-- InBody Body Composition Tracker -->
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>Body Composition (InBody)</h3>
+              <p id="inbody-subtitle" class="muted-text">Goal: Drop below 20.0% Body Fat</p>
+            </div>
+            <button id="btn-open-inbody-modal" class="btn btn-outline-sm">+ Log Scan</button>
+          </div>
+
+          <div id="inbody-summary" class="inbody-stats"></div>
+
+          <div class="bf-progress-wrap">
+            <div class="bf-progress-header">
+              <span id="bf-progress-label">Body Fat Progress</span>
+              <span id="bf-remaining-label" class="muted-text"></span>
+            </div>
+            <div class="progress-bar-track lg">
+              <div id="bar-bf-goal" class="progress-bar-fill bar-bf" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div id="inbody-chart-wrap" class="sparkline-wrap" hidden>
+            <div class="chart-caption">Body Fat % Trend Across Scans</div>
+            <div id="inbody-sparkline"></div>
+          </div>
+
+          <details class="history-details">
+            <summary>Scan History (<span id="inbody-count">1</span>)</summary>
+            <ul id="inbody-history-list" class="scan-history-list"></ul>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LEADERBOARD ==================== -->
+    <section id="panel-leaderboard" class="tab-panel" role="tabpanel" aria-label="Protein per Dollar Leaderboard" hidden>
+      <div class="card filter-card">
+        <div class="card-header-row">
+          <div>
+            <h2>St. Louis Protein-per-Dollar Leaderboard</h2>
+            <p class="muted-text">Updated <span id="foods-updated-date">2026-12-26</span> · Edit <code>data/foods.json</code> on GitHub to refresh deals</p>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Layout toggle">
+            <button id="btn-view-cards" class="pill-btn-sm active">Cards</button>
+            <button id="btn-view-table" class="pill-btn-sm">Table</button>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <input type="search" id="food-search" class="input search-input" placeholder="Search Greek yogurt, eggs, dal, paneer, chia...">
+          <select id="food-sort" class="select" aria-label="Sort foods by">
+            <option value="proteinPerDollar">Sort: Protein per $1 (Best)</option>
+            <option value="costPer30g">Sort: Cost per 30g Protein (Lowest)</option>
+            <option value="prepMinutes">Sort: Prep Time (Fastest)</option>
+            <option value="proteinPerServing">Sort: Protein / Serving (Highest)</option>
+            <option value="fiberPerServing">Sort: Fiber / Serving (Highest)</option>
+            <option value="packagePrice">Sort: Package Price (Lowest)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <span class="field-mini-label">Store Rotation</span>
+          <div id="food-store-filters" class="chip-wrap"></div>
+        </div>
+
+        <div class="filter-row-split">
+          <div class="filter-group">
+            <span class="field-mini-label">Category</span>
+            <div id="food-category-filters" class="chip-wrap"></div>
+          </div>
+          <div class="filter-group">
+            <span class="field-mini-label">Prep &amp; Offers</span>
+            <div class="chip-wrap">
+              <button class="chip active" data-prep="all">Any Time</button>
+              <button class="chip" data-prep="0">0 min (No-Cook)</button>
+              <button class="chip" data-prep="5">≤ 5 min</button>
+              <button class="chip" data-prep="15">≤ 15 min</button>
+              <button id="btn-deals-only" class="chip chip-deal-toggle">🏷️ Weekly Deals Only</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-meta">
+        <span id="leaderboard-count">0 foods</span>
+        <span class="muted-text">All items strictly eggetarian · zero liquid milk</span>
+      </div>
+
+      <div id="leaderboard-container" class="leaderboard-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 3: QUICK MEALS ==================== -->
+    <section id="panel-meals" class="tab-panel" role="tabpanel" aria-label="Quick Meals 15 Minutes or Less" hidden>
+      <div class="card filter-card">
+        <div class="card-header-row">
+          <div>
+            <h2>Quick Meals (≤ 15 min)</h2>
+            <p class="muted-text">High-protein, eggetarian, zero liquid milk · Tap to log or add ingredients to your grocery list</p>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <input type="search" id="meal-search" class="input search-input" placeholder="Search paneer, scramble, dal, burrito, chia...">
+          <select id="meal-prep-filter" class="select" aria-label="Filter by prep time">
+            <option value="15">All (≤ 15 min)</option>
+            <option value="5">Ultra-Fast (≤ 5 min)</option>
+            <option value="10">Quick (≤ 10 min)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <span class="field-mini-label">Store</span>
+          <div id="meal-store-filters" class="chip-wrap"></div>
+        </div>
+        <div class="filter-group">
+          <span class="field-mini-label">Style</span>
+          <div id="meal-category-filters" class="chip-wrap"></div>
+        </div>
+      </div>
+
+      <div id="meals-container" class="meals-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 4: GROCERY LIST ==================== -->
+    <section id="panel-grocery" class="tab-panel" role="tabpanel" aria-label="Grocery List by Store" hidden>
+      <div class="card filter-card">
+        <div class="card-header-row">
+          <div>
+            <h2>Grocery List (By STL Store)</h2>
+            <p id="grocery-summary-text" class="muted-text">0 items to buy</p>
+          </div>
+          <div class="hero-actions">
+            <button id="btn-clear-checked" class="btn btn-outline-sm">Clear Checked</button>
+            <button id="btn-clear-all-grocery" class="btn btn-ghost-danger">Clear All</button>
+          </div>
+        </div>
+
+        <!-- Store Aisle Focus Filter -->
+        <div class="filter-group">
+          <span class="field-mini-label">In-Store Focus (Tap the store you're walking through)</span>
+          <div id="grocery-store-filters" class="chip-wrap"></div>
+        </div>
+
+        <!-- Quick Add Custom Grocery Item -->
+        <form id="form-add-grocery" class="grocery-add-form">
+          <input type="text" id="grocery-item-name" class="input" placeholder="Add grocery item (e.g., Cilantro, Greek yogurt)..." required>
+          <select id="grocery-item-store" class="select" aria-label="Store"></select>
+          <input type="text" id="grocery-item-qty" class="input input-sm" placeholder="Qty (e.g. 2 tubs)">
+          <input type="number" id="grocery-item-price" class="input input-xs" placeholder="$ Est" step="0.01" min="0">
+          <button type="submit" class="btn btn-primary">+ Add</button>
+        </form>
+      </div>
+
+      <div id="grocery-groups" class="grocery-groups"></div>
+    </section>
+
+    <!-- ==================== TAB 5: AI COACH (GEMINI) ==================== -->
+    <section id="panel-coach" class="tab-panel" role="tabpanel" aria-label="AI Nutrition and Symptom Coach" hidden>
+      <!-- API Key Connection Card -->
+      <div id="ai-key-banner" class="card ai-key-card">
+        <div class="card-header-row">
+          <div>
+            <h2>✨ Gemini AI Nutrition &amp; Symptom Coach</h2>
+            <p id="ai-connection-status" class="muted-text">Connect your free Google AI Studio key to analyze your weekly meals, symptoms, and St. Louis store deals.</p>
+          </div>
+          <button id="btn-ai-configure" class="btn btn-outline-sm">🔑 Key &amp; Model</button>
+        </div>
+
+        <div id="ai-quick-setup" class="ai-quick-setup">
+          <div class="quick-key-row">
+            <input type="password" id="quick-api-key-input" class="input" placeholder="Paste Google AI Studio API key (AIza...) — stored only on this device">
+            <button id="btn-quick-save-key" class="btn btn-primary">Save &amp; Test Key</button>
+          </div>
+          <div class="quick-key-help">
+            <span>Free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Editable anytime for any user or profile · Never sent to any third-party server.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Local Offline Weekly Intelligence (Always works even before entering a key) -->
+      <div class="card local-insights-card">
+        <div class="card-header-row">
+          <div>
+            <h3>Weekly Context Sent to AI (Last 7 Days)</h3>
+            <p class="muted-text">Automatically summarizes your active profile's food logs, costs, InBody stats &amp; logged symptoms</p>
+          </div>
+          <div class="hero-actions">
+            <button id="btn-toggle-demo-week" class="btn btn-outline-sm">🧪 Load Sample 7-Day Week</button>
+          </div>
+        </div>
+        <div id="local-weekly-insights" class="local-insights-grid"></div>
+      </div>
+
+      <!-- One-Tap AI Workflows -->
+      <div class="ai-actions-grid">
+        <button class="ai-action-card" data-ai-action="weekly_review">
+          <span class="ai-action-icon">📊</span>
+          <div>
+            <strong>Analyze Past Week &amp; Symptoms</strong>
+            <span>Audit 7-day macros, costs, fiber &amp; symptom patterns + next-week fixes</span>
+          </div>
+        </button>
+        <button class="ai-action-card" data-ai-action="symptom_detective">
+          <span class="ai-action-icon">🩺</span>
+          <div>
+            <strong>Symptom Detective (Interactive Q&amp;A)</strong>
+            <span>AI asks targeted digestion, energy &amp; sleep questions and correlates with foods</span>
+          </div>
+        </button>
+        <button class="ai-action-card" data-ai-action="meal_plan">
+          <span class="ai-action-icon">🥗</span>
+          <div>
+            <strong>Build Tomorrow's STL Meal Plan</strong>
+            <span>Hit your exact targets in ≤15 min using Aldi/Costco/Tirupati weekly deals</span>
+          </div>
+        </button>
+        <button class="ai-action-card" data-ai-action="grocery_optimizer">
+          <span class="ai-action-icon">🛒</span>
+          <div>
+            <strong>Budget &amp; Protein/$ Optimizer</strong>
+            <span>Find cheaper swaps &amp; fiber upgrades tailored to your current diet rules</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Chat Interface -->
+      <div class="card chat-card">
+        <div class="card-header-row">
+          <div>
+            <h3>Coach Conversation</h3>
+            <p id="chat-model-pill" class="muted-text">Model: Not connected</p>
+          </div>
+          <button id="btn-clear-chat" class="btn btn-ghost-sm">Clear Chat</button>
+        </div>
+
+        <div id="ai-chat-messages" class="chat-messages" aria-live="polite"></div>
+
+        <form id="form-ai-chat" class="chat-composer">
+          <textarea id="ai-chat-input" class="input chat-textarea" rows="2" placeholder="Ask anything — e.g. 'Why was I bloated Tuesday after dal + psyllium?' or 'Give me a 40g protein dinner under $2'"></textarea>
+          <button type="submit" id="btn-ai-send" class="btn btn-primary chat-send-btn">Send</button>
+        </form>
+        <p class="disclaimer-text">Wellness guidance only — not medical advice. Consult a healthcare professional for persistent or severe symptoms.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="mobile-nav-btn active" data-tab="dashboard">
+      <span class="m-icon">📊</span>
+      <span>Today</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="leaderboard">
+      <span class="m-icon">🏆</span>
+      <span>Protein/$</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="meals">
+      <span class="m-icon">🍳</span>
+      <span>Meals</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="grocery">
+      <span class="m-icon">🛒</span>
+      <span>Grocery</span>
+      <span class="mobile-badge" id="mobile-grocery-badge" hidden>0</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="coach">
+      <span class="m-icon">✨</span>
+      <span>AI Coach</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: LOG MEAL / AI PARSER / MANUAL ==================== -->
+  <dialog id="modal-log-meal" class="modal">
+    <div class="modal-header">
+      <h3>Log Food for <span id="log-modal-date">Today</span></h3>
+      <button class="icon-btn-sm" data-close-modal="modal-log-meal" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-tabs" role="tablist">
+      <button class="modal-tab active" data-log-tab="presets">Quick Meals</button>
+      <button class="modal-tab" data-log-tab="ai">✨ AI Describe</button>
+      <button class="modal-tab" data-log-tab="manual">Manual Entry</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Sub-tab 1: Preset Meals -->
+      <div id="log-tab-presets" class="log-subpanel active">
+        <input type="search" id="modal-meal-search" class="input" placeholder="Filter quick meals...">
+        <div id="modal-meal-list" class="modal-meal-list"></div>
+      </div>
+
+      <!-- Sub-tab 2: AI Natural-Language Food Parser -->
+      <div id="log-tab-ai" class="log-subpanel" hidden>
+        <p class="muted-text">Describe what you ate in plain English and Gemini will estimate Protein, Calories, Fiber, and Cost for one-tap logging.</p>
+        <textarea id="ai-meal-desc" class="input" rows="3" placeholder="e.g., 2 boiled eggs, 1 cup plain nonfat Greek yogurt with 1 tbsp chia seeds, and 2 slices Aldi keto bread"></textarea>
+        <div class="modal-actions-inline">
+          <button type="button" id="btn-ai-parse-meal" class="btn btn-primary">✨ Estimate Macros with Gemini</button>
+        </div>
+        <div id="ai-parse-result" class="ai-parse-box" hidden></div>
+      </div>
+
+      <!-- Sub-tab 3: Manual Custom Entry -->
+      <form id="form-manual-log" class="log-subpanel form-grid" hidden>
+        <label class="field">
+          <span>Meal / Food Name</span>
+          <input type="text" id="manual-name" class="input" placeholder="e.g., 2 String Cheese + Apple" required>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Protein (g)</span>
+            <input type="number" id="manual-protein" class="input" min="0" step="0.5" value="20" required>
+          </label>
+          <label class="field">
+            <span>Calories (kcal)</span>
+            <input type="number" id="manual-calories" class="input" min="0" step="1" value="200" required>
+          </label>
+          <label class="field">
+            <span>Fiber (g)</span>
+            <input type="number" id="manual-fiber" class="input" min="0" step="0.5" value="0" required>
+          </label>
+          <label class="field">
+            <span>Est. Cost ($)</span>
+            <input type="number" id="manual-cost" class="input" min="0" step="0.05" value="1.50" required>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary full-width">Add to Day Log</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL: INBODY SCAN ==================== -->
+  <dialog id="modal-inbody" class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Log InBody Scan</h3>
+      <button class="icon-btn-sm" data-close-modal="modal-inbody" aria-label="Close">✕</button>
+    </div>
+    <form id="form-inbody" class="modal-body form-grid">
+      <label class="field">
+        <span>Scan Date</span>
+        <input type="date" id="inbody-date" class="input" required>
+      </label>
+      <div class="grid-3">
+        <label class="field">
+          <span>Weight (lb)</span>
+          <input type="number" id="inbody-weight" class="input" step="0.1" min="50" max="500" placeholder="158.2" required>
+        </label>
+        <label class="field">
+          <span>SMM (lb)</span>
+          <input type="number" id="inbody-smm" class="input" step="0.1" min="20" max="200" placeholder="65.9" required>
+        </label>
+        <label class="field">
+          <span>Body Fat (%)</span>
+          <input type="number" id="inbody-bf" class="input" step="0.1" min="3" max="65" placeholder="25.8" required>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary full-width">Save InBody Scan</button>
+    </form>
+  </dialog>
+
+  <!-- ==================== MODAL: PROFILES ==================== -->
+  <dialog id="modal-profiles" class="modal">
+    <div class="modal-header">
+      <h3>User Profiles</h3>
+      <button class="icon-btn-sm" data-close-modal="modal-profiles" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted-text">Each profile keeps its own targets, diet rules, meal history, symptoms, InBody scans, grocery list, and AI chat.</p>
+      <div id="profiles-list" class="profiles-list"></div>
+
+      <hr class="divider">
+
+      <form id="form-new-profile" class="form-grid">
+        <h4>Create New Profile</h4>
+        <div class="grid-2">
+          <label class="field">
+            <span>Profile Name</span>
+            <input type="text" id="new-prof-name" class="input" placeholder="e.g., Alex - Lean Bulk" required>
+          </label>
+          <label class="field">
+            <span>Avatar Emoji</span>
+            <input type="text" id="new-prof-avatar" class="input" value="💪" maxlength="4">
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span>Diet Type</span>
+            <select id="new-prof-diet" class="select">
+              <option value="Eggetarian">Eggetarian</option>
+              <option value="Vegetarian">Vegetarian</option>
+              <option value="Omnivore">Omnivore</option>
+              <option value="Pescatarian">Pescatarian</option>
+              <option value="Vegan">Vegan</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Dietary Restrictions</span>
+            <input type="text" id="new-prof-restrictions" class="input" placeholder="e.g., No liquid milk, gluten-free">
+          </label>
+        </div>
+        <div class="grid-3">
+          <label class="field">
+            <span>Protein (g)</span>
+            <input type="number" id="new-prof-protein" class="input" value="130" min="30" required>
+          </label>
+          <label class="field">
+            <span>Calories</span>
+            <input type="number" id="new-prof-calories" class="input" value="2000" min="800" required>
+          </label>
+          <label class="field">
+            <span>Fiber (g)</span>
+            <input type="number" id="new-prof-fiber" class="input" value="30" min="5" required>
+          </label>
+        </div>
+        <div class="grid-3">
+          <label class="field">
+            <span>Start Weight (lb)</span>
+            <input type="number" id="new-prof-weight" class="input" step="0.1" value="165.0" required>
+          </label>
+          <label class="field">
+            <span>Start BF (%)</span>
+            <input type="number" id="new-prof-bf" class="input" step="0.1" value="24.0" required>
+          </label>
+          <label class="field">
+            <span>Goal BF (%)</span>
+            <input type="number" id="new-prof-goal-bf" class="input" step="0.1" value="18.0" required>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary full-width">+ Create &amp; Switch to Profile</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL: SETTINGS & AI STUDIO KEY ==================== -->
+  <dialog id="modal-settings" class="modal">
+    <div class="modal-header">
+      <h3>Settings &amp; AI Studio Key</h3>
+      <button class="icon-btn-sm" data-close-modal="modal-settings" aria-label="Close">✕</button>
+    </div>
+    <form id="form-settings" class="modal-body form-grid">
+      <!-- AI Studio Key Section -->
+      <fieldset class="settings-section">
+        <legend>✨ Google AI Studio (Gemini) API Key</legend>
+        <p class="muted-text">Stored locally in your browser only. Edit or clear anytime if sharing with another user.</p>
+
+        <label class="field">
+          <span>Key Scope</span>
+          <select id="set-key-scope" class="select">
+            <option value="global">Shared across all profiles on this device</option>
+            <option value="profile">Custom key for active profile only</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Google AI Studio API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get free key</a>)</span>
+          <div class="input-with-btn">
+            <input type="password" id="set-api-key" class="input" placeholder="AIzaSy...">
+            <button type="button" id="btn-toggle-key-vis" class="btn btn-outline-sm">Show</button>
+          </div>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>Gemini Model</span>
+            <select id="set-ai-model" class="select"></select>
+          </label>
+          <label class="field">
+            <span>Custom Model ID (optional)</span>
+            <input type="text" id="set-ai-custom-model" class="input" placeholder="e.g., gemini-flash-latest">
+          </label>
+        </div>
+
+        <div class="modal-actions-inline">
+          <button type="button" id="btn-test-api-key" class="btn btn-soft-accent">Test Key &amp; Fetch Live Models</button>
+          <button type="button" id="btn-clear-api-key" class="btn btn-ghost-danger">Clear Key</button>
+        </div>
+        <div id="api-test-status" class="status-msg" hidden></div>
+      </fieldset>
+
+      <!-- Profile Targets & Diet Rules -->
+      <fieldset class="settings-section">
+        <legend>🎯 Active Profile &amp; Daily Targets</legend>
+        <div class="grid-2">
+          <label class="field">
+            <span>Profile Name</span>
+            <input type="text" id="set-prof-name" class="input" required>
+          </label>
+          <label class="field">
+            <span>Avatar Emoji</span>
+            <input type="text" id="set-prof-avatar" class="input" maxlength="4">
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span>Diet Type</span>
+            <input type="text" id="set-diet-type" class="input" placeholder="Eggetarian">
+          </label>
+          <label class="field">
+            <span>Diet Restrictions</span>
+            <input type="text" id="set-diet-rules" class="input" placeholder="NO liquid milk. Whey/yogurt/cottage cheese/paneer OK.">
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span>Daily Protein Target (g)</span>
+            <input type="number" id="set-protein" class="input" min="20" required>
+          </label>
+          <label class="field">
+            <span>Daily Calorie Target (kcal)</span>
+            <input type="number" id="set-calories" class="input" min="800" required>
+          </label>
+          <label class="field">
+            <span>Daily Fiber Target (g)</span>
+            <input type="number" id="set-fiber" class="input" min="5" required>
+          </label>
+          <label class="field">
+            <span>Daily Budget Target ($)</span>
+            <input type="number" id="set-budget" class="input" step="0.50" min="1" required>
+          </label>
+        </div>
+        <label class="field">
+          <span>Goal Body Fat (%)</span>
+          <input type="number" id="set-goal-bf" class="input" step="0.5" min="5" max="45" required>
+        </label>
+      </fieldset>
+
+      <!-- Morning Anchor -->
+      <fieldset class="settings-section">
+        <legend>🌅 Morning Anchor (Auto Pre-Log)</legend>
+        <label class="checkbox-row">
+          <input type="checkbox" id="set-anchor-enabled">
+          <span>Automatically pre-log Morning Anchor on every new day</span>
+        </label>
+        <label class="field">
+          <span>Anchor Name</span>
+          <input type="text" id="set-anchor-name" class="input">
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Protein (g)</span>
+            <input type="number" id="set-anchor-protein" class="input" min="0" step="0.5">
+          </label>
+          <label class="field">
+            <span>Calories</span>
+            <input type="number" id="set-anchor-calories" class="input" min="0">
+          </label>
+          <label class="field">
+            <span>Fiber (g)</span>
+            <input type="number" id="set-anchor-fiber" class="input" min="0" step="0.5">
+          </label>
+          <label class="field">
+            <span>Est. Cost ($)</span>
+            <input type="number" id="set-anchor-cost" class="input" min="0" step="0.05">
+          </label>
+        </div>
+      </fieldset>
+
+      <!-- Backup & Reset -->
+      <fieldset class="settings-section">
+        <legend>💾 Data Backup &amp; Portability</legend>
+        <div class="modal-actions-inline">
+          <button type="button" id="btn-export-json" class="btn btn-outline-sm">Export JSON Backup</button>
+          <label class="btn btn-outline-sm file-upload-btn">
+            Import JSON
+            <input type="file" id="input-import-json" accept="application/json" hidden>
+          </label>
+          <button type="button" id="btn-factory-reset" class="btn btn-ghost-danger">Factory Reset</button>
+        </div>
+      </fieldset>
+
+      <div class="modal-footer-sticky">
+        <button type="submit" class="btn btn-primary full-width">Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./ai.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
