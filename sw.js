@@ -1,10 +1,10 @@
-const CACHE_NAME = 'leancut-stl-v6';
+const CACHE_NAME = 'leancut-stl-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6',
-  './ai.js?v=6',
-  './app.js?v=6',
+  './styles.css?v=7',
+  './ai.js?v=7',
+  './app.js?v=7',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

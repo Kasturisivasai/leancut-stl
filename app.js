@@ -349,7 +349,13 @@
     }
 
     const banner = document.getElementById('fallback-banner');
-    if (banner) banner.hidden = !usedFallback;
+    if (banner) {
+      if (location.protocol !== 'file:' && !usedFallback) {
+        banner.remove();
+      } else {
+        banner.hidden = !usedFallback;
+      }
+    }
     const upd = document.getElementById('foods-updated-date');
     if (upd) upd.textContent = foodsLastUpdated;
   }
@@ -2822,7 +2828,15 @@
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
   }
 
