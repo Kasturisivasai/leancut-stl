@@ -1,4 +1,4 @@
-const CACHE_NAME = 'leancut-stl-v4';
+const CACHE_NAME = 'leancut-stl-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
