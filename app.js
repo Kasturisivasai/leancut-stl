@@ -117,7 +117,9 @@
     mealCategory: 'all',
     mealPrepMax: 15,
     groceryStoreFilter: 'all',
-    aiBusy: false
+    aiBusy: false,
+    ttsEnabled: false,
+    lastAutoLogUndo: null
   };
 
   // ==================== UTILITIES ====================
@@ -265,7 +267,19 @@
       p = state.profiles[0];
       state.activeProfileId = p.id;
     }
+    if (!Array.isArray(p.customFoods)) p.customFoods = [];
+    if (!Array.isArray(p.customMeals)) p.customMeals = [];
     return p;
+  }
+
+  function getAllFoods() {
+    const prof = getActiveProfile();
+    return [...enrichFoods(prof.customFoods || []), ...foodsData];
+  }
+
+  function getAllMeals() {
+    const prof = getActiveProfile();
+    return [...(prof.customMeals || []), ...mealsData];
   }
 
   function getEffectiveApiKey() {
@@ -650,13 +664,14 @@
 
   // ==================== TAB 2: LEADERBOARD ====================
   function renderLeaderboardFilters() {
+    const allFoods = getAllFoods();
     const storeWrap = document.getElementById('food-store-filters');
     const storeChips = [{ id: 'all', short: 'All 6 Stores' }, ...Object.values(STORES)];
     storeWrap.innerHTML = storeChips
       .map((s) => `<button class="chip ${ui.foodStore === s.id ? 'active' : ''}" data-food-store="${s.id}">${escapeHtml(s.short)}</button>`)
       .join('');
 
-    const categories = ['all', ...Array.from(new Set(foodsData.map((f) => f.category)))];
+    const categories = ['all', ...Array.from(new Set(allFoods.map((f) => f.category)))];
     document.getElementById('food-category-filters').innerHTML = categories
       .map((c) => `<button class="chip ${ui.foodCategory === c ? 'active' : ''}" data-food-cat="${escapeHtml(c)}">${c === 'all' ? 'All' : escapeHtml(c)}</button>`)
       .join('');
@@ -666,7 +681,7 @@
     renderLeaderboardFilters();
     const q = ui.foodSearch.trim().toLowerCase();
 
-    let list = foodsData.filter((f) => {
+    let list = getAllFoods().filter((f) => {
       if (ui.foodStore !== 'all' && f.store !== ui.foodStore) return false;
       if (ui.foodCategory !== 'all' && f.category !== ui.foodCategory) return false;
       if (ui.dealsOnly && !f.weeklyDeal) return false;
@@ -781,12 +796,13 @@
 
   // ==================== TAB 3: QUICK MEALS ====================
   function renderMealFilters() {
+    const allMeals = getAllMeals();
     const storeChips = [{ id: 'all', short: 'All Stores' }, ...Object.values(STORES)];
     document.getElementById('meal-store-filters').innerHTML = storeChips
       .map((s) => `<button class="chip ${ui.mealStore === s.id ? 'active' : ''}" data-meal-store="${s.id}">${escapeHtml(s.short)}</button>`)
       .join('');
 
-    const cats = ['all', ...Array.from(new Set(mealsData.map((m) => m.category)))];
+    const cats = ['all', ...Array.from(new Set(allMeals.map((m) => m.category)))];
     document.getElementById('meal-category-filters').innerHTML = cats
       .map((c) => `<button class="chip ${ui.mealCategory === c ? 'active' : ''}" data-meal-cat="${escapeHtml(c)}">${c === 'all' ? 'All Styles' : escapeHtml(c)}</button>`)
       .join('');
@@ -796,7 +812,7 @@
     renderMealFilters();
     const q = ui.mealSearch.trim().toLowerCase();
 
-    const filtered = mealsData.filter((m) => {
+    const filtered = getAllMeals().filter((m) => {
       if (m.prepMinutes > ui.mealPrepMax) return false;
       if (ui.mealStore !== 'all' && !(m.stores || []).includes(ui.mealStore)) return false;
       if (ui.mealCategory !== 'all' && m.category !== ui.mealCategory) return false;
@@ -1129,8 +1145,8 @@
         apiKey,
         model: state.aiConfig.model,
         profile: prof,
-        foods: foodsData,
-        meals: mealsData,
+        foods: getAllFoods(),
+        meals: getAllMeals(),
         selectedDate: ui.selectedDate,
         history: priorHistory,
         userPrompt: promptText
@@ -1142,6 +1158,7 @@
       prof.aiChatHistory.push({ role: 'assistant', text: res.text, ts: Date.now() });
       saveState();
       renderCoachTab();
+      if (ui.ttsEnabled) window.LeanCutAI.speakText(res.text);
     } catch (err) {
       prof.aiChatHistory.push({
         role: 'assistant',
@@ -1178,7 +1195,7 @@
 
   function renderModalMealPresets(filter = '') {
     const q = filter.trim().toLowerCase();
-    const list = mealsData.filter((m) => !q || `${m.name} ${m.description}`.toLowerCase().includes(q));
+    const list = getAllMeals().filter((m) => !q || `${m.name} ${m.description}`.toLowerCase().includes(q));
     document.getElementById('modal-meal-list').innerHTML = list
       .map(
         (m) => `<div class="modal-meal-row">
@@ -1190,6 +1207,361 @@
         </div>`
       )
       .join('');
+  }
+
+  // ==================== VOICE & AI AUTO-LOGGERS ====================
+  function setVoiceStatus(label, variant = 'muted') {
+    const pill = document.getElementById('voice-status-pill');
+    if (!pill) return;
+    pill.textContent = label;
+    pill.className = `badge badge-${variant}`;
+  }
+
+  function attachVoiceButton(btnId, inputId, { onFinal, onAudioFallback } = {}) {
+    const btn = document.getElementById(btnId);
+    const input = document.getElementById(inputId);
+    if (!btn || !input) return;
+
+    btn.addEventListener('click', async () => {
+      if (btn.classList.contains('listening')) {
+        window.LeanCutAI.stopVoice();
+        btn.classList.remove('listening');
+        setVoiceStatus('Ready', 'muted');
+        return;
+      }
+
+      btn.classList.add('listening');
+      setVoiceStatus('🎙️ Listening...', 'deal');
+      toast('Listening... speak now (tap mic again to stop)');
+
+      const res = await window.LeanCutAI.startVoiceCapture({
+        onInterim: (text) => {
+          input.value = text;
+        },
+        onFinalText: (text) => {
+          input.value = text;
+          btn.classList.remove('listening');
+          setVoiceStatus('✨ Processing...', 'success');
+          if (onFinal) onFinal(text);
+        },
+        onAudioBlob: async (blob) => {
+          btn.classList.remove('listening');
+          setVoiceStatus('✨ Transcribing...', 'success');
+          if (onAudioFallback) {
+            await onAudioFallback(blob);
+          } else {
+            toast('Voice recording captured.');
+          }
+        },
+        onError: (msg) => {
+          btn.classList.remove('listening');
+          setVoiceStatus('Ready', 'muted');
+          toast(msg);
+        },
+        onEnd: () => {
+          btn.classList.remove('listening');
+          if (document.getElementById('voice-status-pill')?.textContent === '🎙️ Listening...') {
+            setVoiceStatus('Ready', 'muted');
+          }
+        }
+      });
+
+      if (!res || !res.started) {
+        btn.classList.remove('listening');
+        setVoiceStatus('Ready', 'muted');
+      }
+    });
+  }
+
+  async function runSmartAutoLog({ utterance = '', audioBlob = null }) {
+    const cleanText = utterance.trim();
+    if (!cleanText && !audioBlob) {
+      toast('Say or type what you ate, felt, or need to buy!');
+      return;
+    }
+
+    const feedback = document.getElementById('smart-voice-feedback');
+    const submitBtn = document.getElementById('btn-smart-autolog');
+    const apiKey = getEffectiveApiKey();
+
+    if (!apiKey) {
+      // Helpful local quick-match fallback if no Gemini key entered yet
+      const q = cleanText.toLowerCase();
+      const localMeal = getAllMeals().find((m) => q && (m.name.toLowerCase().includes(q) || q.includes(m.name.toLowerCase().split(':')[0].slice(0, 14))));
+      feedback.hidden = false;
+      feedback.className = 'smart-feedback err';
+      feedback.innerHTML = `
+        <div class="smart-feedback-row">
+          <span>🔑 Connect your free Google AI Studio key to auto-lookup any food, symptom, or grocery item automatically.</span>
+          <button type="button" id="btn-fb-open-key" class="btn btn-primary" style="min-height:32px;padding:4px 10px;font-size:0.78rem">Add Free Key</button>
+        </div>
+        ${localMeal ? `<div class="smart-feedback-row"><span>Matched local meal: <strong>${escapeHtml(localMeal.name)}</strong> (${localMeal.protein}g P)</span><button type="button" id="btn-fb-local-log" class="btn btn-outline-sm">Log Locally</button></div>` : ''}
+      `;
+      document.getElementById('btn-fb-open-key')?.addEventListener('click', () => openSettingsModal(true));
+      document.getElementById('btn-fb-local-log')?.addEventListener('click', () => {
+        logMealEntryToSelectedDate({
+          name: localMeal.name,
+          protein: localMeal.protein,
+          calories: localMeal.calories,
+          fiber: localMeal.fiber,
+          cost: localMeal.estCost
+        });
+        feedback.hidden = true;
+      });
+      setVoiceStatus('Need AI Key', 'deal');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    setVoiceStatus('✨ AI Looking Up...', 'success');
+    feedback.hidden = false;
+    feedback.className = 'smart-feedback';
+    feedback.innerHTML = `<span>✨ Gemini is fetching nutrition, St. Louis prices &amp; logging automatically...</span>`;
+
+    try {
+      let audioBase64 = null;
+      let audioMimeType = null;
+      if (audioBlob) {
+        audioBase64 = await window.LeanCutAI.blobToBase64(audioBlob);
+        audioMimeType = audioBlob.type || 'audio/webm';
+      }
+
+      const prof = getActiveProfile();
+      const { result, resolvedModel } = await window.LeanCutAI.parseSmartLogInput({
+        apiKey,
+        model: state.aiConfig.model,
+        utterance: cleanText,
+        profile: prof,
+        foods: getAllFoods(),
+        meals: getAllMeals(),
+        audioBase64,
+        audioMimeType
+      });
+
+      if (resolvedModel && resolvedModel !== state.aiConfig.model) {
+        state.aiConfig.model = resolvedModel;
+      }
+
+      if (result.transcript) {
+        document.getElementById('smart-voice-input').value = '';
+      }
+
+      // Snapshot for 1-tap Undo
+      const dateStr = ui.selectedDate;
+      const day = ensureDayEntry(prof, dateStr, dateStr === getTodayStr());
+      const prevMeals = JSON.parse(JSON.stringify(day.meals));
+      const prevCheckIn = JSON.parse(JSON.stringify(day.checkIn));
+      const prevGrocery = JSON.parse(JSON.stringify(prof.groceryList));
+      const prevScans = JSON.parse(JSON.stringify(prof.inbodyScans));
+
+      const loggedSummaries = [];
+
+      // 1. Auto-log meals
+      (result.meals || []).forEach((m) => {
+        day.meals.push({
+          id: uid('ai'),
+          name: m.name,
+          protein: m.protein,
+          calories: m.calories,
+          fiber: m.fiber,
+          cost: m.cost,
+          servings: 1,
+          isAnchor: false
+        });
+        loggedSummaries.push(`🍽️ ${m.name} (${m.protein}g P · ${m.calories} kcal · ${m.fiber}g F · $${m.cost.toFixed(2)})`);
+      });
+
+      // 2. Auto-add groceries
+      (result.groceries || []).forEach((g) => {
+        addGroceryItem(g);
+        loggedSummaries.push(`🛒 ${g.name} → ${STORES[g.store]?.short || g.store} (~$${g.estPrice.toFixed(2)})`);
+      });
+
+      // 3. Auto-update daily symptoms & check-in
+      if (result.checkIn) {
+        if (!day.checkIn) {
+          day.checkIn = { energy: 0, hunger: 0, digestion: 0, sleep: 0, workout: '', symptoms: [], notes: '' };
+        }
+        const ci = result.checkIn;
+        if (ci.energy) day.checkIn.energy = ci.energy;
+        if (ci.hunger) day.checkIn.hunger = ci.hunger;
+        if (ci.digestion) day.checkIn.digestion = ci.digestion;
+        if (ci.sleep) day.checkIn.sleep = ci.sleep;
+        if (ci.workout) day.checkIn.workout = ci.workout;
+        if (ci.symptoms && ci.symptoms.length) {
+          day.checkIn.symptoms = Array.from(new Set([...(day.checkIn.symptoms || []), ...ci.symptoms]));
+        }
+        if (ci.notes) {
+          day.checkIn.notes = day.checkIn.notes ? `${day.checkIn.notes}; ${ci.notes}` : ci.notes;
+        }
+        loggedSummaries.push(`🩺 Check-in updated${ci.symptoms?.length ? ` (${ci.symptoms.join(', ')})` : ''}`);
+      }
+
+      // 4. Auto-log InBody scan if mentioned
+      if (result.inbody && result.inbody.weight) {
+        const latest = prof.inbodyScans[prof.inbodyScans.length - 1];
+        prof.inbodyScans.push({
+          id: uid('scan'),
+          date: dateStr,
+          weight: result.inbody.weight,
+          smm: result.inbody.smm || latest?.smm || 65.9,
+          bf: result.inbody.bf || latest?.bf || 27.0
+        });
+        loggedSummaries.push(`⚖️ InBody logged (${result.inbody.weight} lb${result.inbody.bf ? `, ${result.inbody.bf}% BF` : ''})`);
+      }
+
+      if (!loggedSummaries.length) {
+        feedback.className = 'smart-feedback err';
+        feedback.innerHTML = `<span>Could not detect a food, symptom, or grocery item in "${escapeHtml(result.transcript || cleanText)}". Try saying e.g. "2 boiled eggs and Greek yogurt".</span>`;
+        setVoiceStatus('Ready', 'muted');
+        return;
+      }
+
+      ui.lastAutoLogUndo = () => {
+        const p = getActiveProfile();
+        p.logsByDate[dateStr] = { meals: prevMeals, checkIn: prevCheckIn };
+        p.groceryList = prevGrocery;
+        p.inbodyScans = prevScans;
+        saveState();
+        renderAll();
+        feedback.hidden = true;
+        toast('Undid AI auto-log');
+      };
+
+      saveState();
+      renderAll();
+      setVoiceStatus('Logged ✓', 'success');
+
+      feedback.className = 'smart-feedback ok';
+      feedback.innerHTML = `
+        <div class="smart-feedback-row">
+          <strong>✓ Auto-logged from "${escapeHtml(result.transcript || cleanText)}"</strong>
+          <button type="button" id="btn-undo-autolog" class="btn btn-outline-sm">↺ Undo</button>
+        </div>
+        <div class="smart-feedback-tags">${loggedSummaries.map((s) => `<span class="badge badge-success">${escapeHtml(s)}</span>`).join('')}</div>
+        ${result.dietWarning ? `<div class="status-msg err">⚠️ Diet check: ${escapeHtml(result.dietWarning)}</div>` : ''}
+      `;
+      document.getElementById('btn-undo-autolog')?.addEventListener('click', () => {
+        if (ui.lastAutoLogUndo) ui.lastAutoLogUndo();
+      });
+      toast(`Auto-logged ${loggedSummaries.length} item${loggedSummaries.length === 1 ? '' : 's'}!`);
+    } catch (err) {
+      feedback.className = 'smart-feedback err';
+      feedback.innerHTML = `<span>AI Auto-Log failed: ${escapeHtml(err.message)}</span>`;
+      setVoiceStatus('Error', 'deal');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+
+  async function runAiAddFood(queryText) {
+    const q = (queryText || '').trim();
+    if (!q) return toast('Enter or speak a grocery item name first.');
+    const apiKey = getEffectiveApiKey();
+    if (!apiKey) {
+      toast('Add your free Google AI Studio key in Settings first!');
+      openSettingsModal(true);
+      return;
+    }
+
+    const btn = document.getElementById('btn-ai-add-food');
+    btn.disabled = true;
+    btn.textContent = '✨ Researching...';
+    try {
+      const prof = getActiveProfile();
+      const { food, resolvedModel } = await window.LeanCutAI.lookupGroceryFoodWithAI({
+        apiKey,
+        model: state.aiConfig.model,
+        query: q,
+        profile: prof
+      });
+      if (resolvedModel && resolvedModel !== state.aiConfig.model) state.aiConfig.model = resolvedModel;
+
+      prof.customFoods.unshift(food);
+      saveState();
+      document.getElementById('ai-food-input').value = '';
+      renderLeaderboard();
+      const ppd = ((food.proteinPerServing * food.servingsPerPackage) / food.packagePrice).toFixed(1);
+      toast(`Added "${food.name}" ($${food.packagePrice.toFixed(2)}, ${ppd}g P/$1) to Leaderboard!`);
+      if (food.dietWarning) toast(`⚠️ Diet note: ${food.dietWarning}`);
+    } catch (err) {
+      toast(`AI food lookup failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Auto-Add';
+    }
+  }
+
+  async function runAiBuildMeal(queryText) {
+    const q = (queryText || '').trim();
+    if (!q) return toast('Enter or speak a dish name first.');
+    const apiKey = getEffectiveApiKey();
+    if (!apiKey) {
+      toast('Add your free Google AI Studio key in Settings first!');
+      openSettingsModal(true);
+      return;
+    }
+
+    const btn = document.getElementById('btn-ai-add-meal');
+    btn.disabled = true;
+    btn.textContent = '✨ Building...';
+    try {
+      const prof = getActiveProfile();
+      const { meal, resolvedModel } = await window.LeanCutAI.generateQuickMealWithAI({
+        apiKey,
+        model: state.aiConfig.model,
+        query: q,
+        profile: prof
+      });
+      if (resolvedModel && resolvedModel !== state.aiConfig.model) state.aiConfig.model = resolvedModel;
+
+      prof.customMeals.unshift(meal);
+      saveState();
+      document.getElementById('ai-meal-build-input').value = '';
+      renderMealsTab();
+      toast(`Created "${meal.name}" (${meal.protein}g P, ${meal.calories} kcal, ${meal.prepMinutes}m)!`);
+    } catch (err) {
+      toast(`AI meal builder failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Build Meal';
+    }
+  }
+
+  async function runAiAddGroceries(text) {
+    const q = (text || '').trim();
+    if (!q) return toast('Speak or type grocery items first.');
+    const apiKey = getEffectiveApiKey();
+    if (!apiKey) {
+      toast('Add your free Google AI Studio key in Settings first!');
+      openSettingsModal(true);
+      return;
+    }
+
+    const btn = document.getElementById('btn-ai-grocery');
+    btn.disabled = true;
+    btn.textContent = '✨ Sorting...';
+    try {
+      const prof = getActiveProfile();
+      const { items, resolvedModel } = await window.LeanCutAI.parseGroceryItemsWithAI({
+        apiKey,
+        model: state.aiConfig.model,
+        text: q,
+        profile: prof
+      });
+      if (resolvedModel && resolvedModel !== state.aiConfig.model) state.aiConfig.model = resolvedModel;
+
+      if (!items.length) throw new Error('No grocery items detected.');
+      items.forEach((item) => addGroceryItem(item));
+      document.getElementById('ai-grocery-input').value = '';
+      renderGroceryTab();
+      toast(`AI sorted & added ${items.length} item${items.length === 1 ? '' : 's'} by St. Louis store!`);
+    } catch (err) {
+      toast(`AI grocery add failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Smart Add';
+    }
   }
 
   function logMealEntryToSelectedDate({ name, protein, calories, fiber, cost, isAnchor = false }) {
@@ -1519,7 +1891,7 @@
     document.getElementById('modal-meal-list').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-modal-log-meal]');
       if (!btn) return;
-      const meal = mealsData.find((m) => m.id === btn.dataset.modalLogMeal);
+      const meal = getAllMeals().find((m) => m.id === btn.dataset.modalLogMeal);
       if (!meal) return;
       logMealEntryToSelectedDate({
         name: meal.name,
@@ -1636,8 +2008,9 @@
     document.getElementById('leaderboard-container').addEventListener('click', (e) => {
       const logBtn = e.target.closest('[data-log-food]');
       const grocBtn = e.target.closest('[data-grocery-food]');
+      const allFoods = getAllFoods();
       if (logBtn) {
-        const f = foodsData.find((x) => x.id === logBtn.dataset.logFood);
+        const f = allFoods.find((x) => x.id === logBtn.dataset.logFood);
         if (!f) return;
         logMealEntryToSelectedDate({
           name: `${f.name} (${f.servingDesc})`,
@@ -1647,14 +2020,31 @@
           cost: f.costPerServing
         });
       } else if (grocBtn) {
-        const f = foodsData.find((x) => x.id === grocBtn.dataset.groceryFood);
+        const f = allFoods.find((x) => x.id === grocBtn.dataset.groceryFood);
         if (!f) return;
         addGroceryItem({ name: f.name, store: f.store, qty: f.packageSize, estPrice: f.packagePrice });
         toast(`Added to ${STORES[f.store]?.short || f.store} grocery list!`);
       }
     });
 
+    // Leaderboard AI Auto-Add
+    document.getElementById('form-ai-add-food').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runAiAddFood(document.getElementById('ai-food-input').value);
+    });
+    attachVoiceButton('btn-voice-food', 'ai-food-input', {
+      onFinal: (text) => runAiAddFood(text)
+    });
+
     // Quick Meals controls
+    document.getElementById('form-ai-add-meal').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runAiBuildMeal(document.getElementById('ai-meal-build-input').value);
+    });
+    attachVoiceButton('btn-voice-meal', 'ai-meal-build-input', {
+      onFinal: (text) => runAiBuildMeal(text)
+    });
+
     document.getElementById('meal-search').addEventListener('input', (e) => {
       ui.mealSearch = e.target.value;
       renderMealsTab();
@@ -1679,8 +2069,9 @@
     document.getElementById('meals-container').addEventListener('click', (e) => {
       const logBtn = e.target.closest('[data-log-meal]');
       const grocBtn = e.target.closest('[data-grocery-meal]');
+      const allMeals = getAllMeals();
       if (logBtn) {
-        const m = mealsData.find((x) => x.id === logBtn.dataset.logMeal);
+        const m = allMeals.find((x) => x.id === logBtn.dataset.logMeal);
         if (!m) return;
         logMealEntryToSelectedDate({
           name: m.name,
@@ -1690,7 +2081,7 @@
           cost: m.estCost
         });
       } else if (grocBtn) {
-        const m = mealsData.find((x) => x.id === grocBtn.dataset.groceryMeal);
+        const m = allMeals.find((x) => x.id === grocBtn.dataset.groceryMeal);
         if (!m) return;
         (m.ingredients || []).forEach((ing) => addGroceryItem(ing));
         toast(`Added ${(m.ingredients || []).length} ingredients to Grocery List!`);
@@ -1698,6 +2089,13 @@
     });
 
     // Grocery controls
+    document.getElementById('form-ai-grocery').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runAiAddGroceries(document.getElementById('ai-grocery-input').value);
+    });
+    attachVoiceButton('btn-voice-grocery', 'ai-grocery-input', {
+      onFinal: (text) => runAiAddGroceries(text)
+    });
     document.getElementById('grocery-store-filters').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-grocery-filter]');
       if (!btn) return;
@@ -1762,9 +2160,34 @@
       toast('Grocery list cleared');
     });
 
+    // Dashboard Voice & Smart Auto-Log
+    document.getElementById('form-smart-voice').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSmartAutoLog({ utterance: document.getElementById('smart-voice-input').value });
+    });
+    attachVoiceButton('btn-voice-dashboard', 'smart-voice-input', {
+      onFinal: (text) => runSmartAutoLog({ utterance: text }),
+      onAudioFallback: (blob) => runSmartAutoLog({ audioBlob: blob })
+    });
+    attachVoiceButton('btn-voice-modal-meal', 'ai-meal-desc', {
+      onFinal: () => document.getElementById('btn-ai-parse-meal').click()
+    });
+
     // AI Coach Tab controls
     document.getElementById('btn-ai-configure').addEventListener('click', () => openSettingsModal(true));
     document.getElementById('btn-toggle-demo-week').addEventListener('click', toggleDemoWeek);
+    document.getElementById('btn-toggle-tts').addEventListener('click', (e) => {
+      ui.ttsEnabled = !ui.ttsEnabled;
+      if (!ui.ttsEnabled) window.LeanCutAI.stopSpeaking();
+      e.currentTarget.textContent = ui.ttsEnabled ? '🔊 Voice On' : '🔇 Voice Off';
+      toast(ui.ttsEnabled ? 'Coach replies will be read aloud' : 'Voice read-aloud muted');
+    });
+    attachVoiceButton('btn-voice-coach', 'ai-chat-input', {
+      onFinal: (text) => {
+        document.getElementById('ai-chat-input').value = '';
+        runAiChatTurn(text);
+      }
+    });
 
     document.getElementById('btn-quick-save-key').addEventListener('click', async () => {
       const val = document.getElementById('quick-api-key-input').value.trim();

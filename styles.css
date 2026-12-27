@@ -619,6 +619,120 @@ code {
 .dot-mini.has-log { background: var(--sky); }
 .dot-mini.has-symptom { background: var(--violet); }
 
+/* ==================== VOICE & AI SMART AUTO-LOG BARS ==================== */
+.smart-voice-card {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary) 6%, var(--bg-elevated)),
+    var(--bg-elevated)
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.smart-voice-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.smart-voice-row, .ai-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.smart-voice-row .input, .ai-inline-bar .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mic-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, background 0.16s ease, box-shadow 0.2s ease;
+}
+
+.mic-btn-sm {
+  width: 40px;
+  height: 40px;
+  font-size: 1.05rem;
+}
+
+.mic-btn:hover {
+  transform: scale(1.04);
+}
+
+.mic-btn.listening {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+  animation: micPulse 1.15s infinite ease-in-out;
+}
+
+@keyframes micPulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+.smart-feedback {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.smart-feedback.ok {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.smart-feedback.err {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+  background: var(--danger-soft);
+}
+
+.smart-feedback-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.smart-feedback-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .smart-voice-row, .ai-inline-bar {
+    flex-wrap: wrap;
+  }
+  .smart-voice-row .btn, .ai-inline-bar .btn {
+    width: 100%;
+  }
+}
+
 /* ==================== PROGRESS RINGS & COST ==================== */
 .rings-grid {
   display: grid;

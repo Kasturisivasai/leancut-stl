@@ -76,6 +76,23 @@
         <div id="week-day-strip" class="week-strip" aria-label="Past 7 days"></div>
       </div>
 
+      <!-- Hands-Free Voice & AI Smart Auto-Logger -->
+      <div class="card smart-voice-card">
+        <div class="smart-voice-top">
+          <div>
+            <h3>🎙️ Voice &amp; AI Auto-Logger</h3>
+            <p class="muted-text">Just say or type what you ate, felt, or need to buy — AI calculates macros, prices &amp; stores automatically</p>
+          </div>
+          <span id="voice-status-pill" class="badge badge-muted">Ready</span>
+        </div>
+        <form id="form-smart-voice" class="smart-voice-row">
+          <button type="button" id="btn-voice-dashboard" class="mic-btn" title="Tap to speak" aria-label="Start voice logging">🎙️</button>
+          <input type="text" id="smart-voice-input" class="input" placeholder="Try: '2 boiled eggs and moong dal', 'felt bloated after lunch', or 'add paneer to grocery'...">
+          <button type="submit" id="btn-smart-autolog" class="btn btn-primary">✨ Auto-Log</button>
+        </form>
+        <div id="smart-voice-feedback" class="smart-feedback" hidden></div>
+      </div>
+
       <!-- Daily Macro Rings & Cost -->
       <div class="card macro-hero">
         <div class="card-header-row">
@@ -267,13 +284,20 @@
         <div class="card-header-row">
           <div>
             <h2>St. Louis Protein-per-Dollar Leaderboard</h2>
-            <p class="muted-text">Updated <span id="foods-updated-date">2026-12-26</span> · Edit <code>data/foods.json</code> on GitHub to refresh deals</p>
+            <p class="muted-text">Updated <span id="foods-updated-date">2026-12-26</span> · Edit <code>data/foods.json</code> or use AI below to auto-add any item</p>
           </div>
           <div class="view-toggle" role="group" aria-label="Layout toggle">
             <button id="btn-view-cards" class="pill-btn-sm active">Cards</button>
             <button id="btn-view-table" class="pill-btn-sm">Table</button>
           </div>
         </div>
+
+        <!-- AI Auto-Lookup Any Food Item -->
+        <form id="form-ai-add-food" class="ai-inline-bar">
+          <button type="button" id="btn-voice-food" class="mic-btn mic-btn-sm" title="Speak item name" aria-label="Speak grocery item">🎙️</button>
+          <input type="text" id="ai-food-input" class="input" placeholder="Give any item (e.g. 'Oikos Pro yogurt Target', 'Kirkland hemp hearts') — AI fetches price &amp; macros...">
+          <button type="submit" id="btn-ai-add-food" class="btn btn-soft-accent">✨ AI Auto-Add</button>
+        </form>
 
         <div class="controls-row">
           <input type="search" id="food-search" class="input search-input" placeholder="Search Greek yogurt, eggs, dal, paneer, chia...">
@@ -324,9 +348,16 @@
         <div class="card-header-row">
           <div>
             <h2>Quick Meals (≤ 15 min)</h2>
-            <p class="muted-text">High-protein, eggetarian, zero liquid milk · Tap to log or add ingredients to your grocery list</p>
+            <p class="muted-text">High-protein, eggetarian, zero liquid milk · Tap to log or let AI build a custom meal from any dish name</p>
           </div>
         </div>
+
+        <!-- AI Auto-Build Quick Meal -->
+        <form id="form-ai-add-meal" class="ai-inline-bar">
+          <button type="button" id="btn-voice-meal" class="mic-btn mic-btn-sm" title="Speak dish name" aria-label="Speak meal idea">🎙️</button>
+          <input type="text" id="ai-meal-build-input" class="input" placeholder="Say or type any dish (e.g. 'egg bhurji wrap', 'spiced chickpea bowl') — AI builds full recipe &amp; macros...">
+          <button type="submit" id="btn-ai-add-meal" class="btn btn-soft-accent">✨ AI Build Meal</button>
+        </form>
 
         <div class="controls-row">
           <input type="search" id="meal-search" class="input search-input" placeholder="Search paneer, scramble, dal, burrito, chia...">
@@ -369,6 +400,13 @@
           <span class="field-mini-label">In-Store Focus (Tap the store you're walking through)</span>
           <div id="grocery-store-filters" class="chip-wrap"></div>
         </div>
+
+        <!-- AI Smart Grocery Voice/Text Add -->
+        <form id="form-ai-grocery" class="ai-inline-bar">
+          <button type="button" id="btn-voice-grocery" class="mic-btn mic-btn-sm" title="Speak grocery items" aria-label="Speak grocery items">🎙️</button>
+          <input type="text" id="ai-grocery-input" class="input" placeholder="Speak or list items ('paneer, chia seeds, eggs, spinach') — AI assigns STL stores &amp; est. prices...">
+          <button type="submit" id="btn-ai-grocery" class="btn btn-soft-accent">✨ AI Smart Add</button>
+        </form>
 
         <!-- Quick Add Custom Grocery Item -->
         <form id="form-add-grocery" class="grocery-add-form">
@@ -459,13 +497,17 @@
             <h3>Coach Conversation</h3>
             <p id="chat-model-pill" class="muted-text">Model: Not connected</p>
           </div>
-          <button id="btn-clear-chat" class="btn btn-ghost-sm">Clear Chat</button>
+          <div class="hero-actions">
+            <button id="btn-toggle-tts" class="btn btn-outline-sm" title="Read AI Coach replies aloud">🔇 Voice Off</button>
+            <button id="btn-clear-chat" class="btn btn-ghost-sm">Clear Chat</button>
+          </div>
         </div>
 
         <div id="ai-chat-messages" class="chat-messages" aria-live="polite"></div>
 
         <form id="form-ai-chat" class="chat-composer">
-          <textarea id="ai-chat-input" class="input chat-textarea" rows="2" placeholder="Ask anything — e.g. 'Why was I bloated Tuesday after dal + psyllium?' or 'Give me a 40g protein dinner under $2'"></textarea>
+          <button type="button" id="btn-voice-coach" class="mic-btn" title="Speak to AI Coach" aria-label="Speak to AI Coach">🎙️</button>
+          <textarea id="ai-chat-input" class="input chat-textarea" rows="2" placeholder="Tap 🎙️ or type — e.g. 'Why was I bloated Tuesday after dal + psyllium?'"></textarea>
           <button type="submit" id="btn-ai-send" class="btn btn-primary chat-send-btn">Send</button>
         </form>
         <p class="disclaimer-text">Wellness guidance only — not medical advice. Consult a healthcare professional for persistent or severe symptoms.</p>
@@ -519,10 +561,11 @@
 
       <!-- Sub-tab 2: AI Natural-Language Food Parser -->
       <div id="log-tab-ai" class="log-subpanel" hidden>
-        <p class="muted-text">Describe what you ate in plain English and Gemini will estimate Protein, Calories, Fiber, and Cost for one-tap logging.</p>
+        <p class="muted-text">Speak or describe what you ate — Gemini automatically looks up Protein, Calories, Fiber, and Cost.</p>
         <textarea id="ai-meal-desc" class="input" rows="3" placeholder="e.g., 2 boiled eggs, 1 cup plain nonfat Greek yogurt with 1 tbsp chia seeds, and 2 slices Aldi keto bread"></textarea>
         <div class="modal-actions-inline">
-          <button type="button" id="btn-ai-parse-meal" class="btn btn-primary">✨ Estimate Macros with Gemini</button>
+          <button type="button" id="btn-voice-modal-meal" class="mic-btn mic-btn-sm" title="Speak what you ate">🎙️</button>
+          <button type="button" id="btn-ai-parse-meal" class="btn btn-primary">✨ Estimate &amp; Review</button>
         </div>
         <div id="ai-parse-result" class="ai-parse-box" hidden></div>
       </div>

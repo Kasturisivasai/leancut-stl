@@ -1,6 +1,6 @@
 /* ==========================================================================
-   LeanCut STL — Google AI Studio (Gemini) Client & Weekly Analytics Engine
-   Zero-dependency browser REST integration (BYOK stored in localStorage only)
+   LeanCut STL — Google AI Studio (Gemini) Client, Voice Engine & Auto-Lookup
+   Zero-dependency browser REST + Web Speech API integration (BYOK localStorage)
    ========================================================================== */
 
 (function () {
@@ -62,7 +62,6 @@
       const sums = sumDayMeals(meals);
       const checkIn = entry?.checkIn || null;
 
-      // Consider a day "logged" if it has >1 item OR any non-anchor item OR > 25g protein
       const hasSubstantialLog =
         meals.length > 1 ||
         meals.some((m) => !m.isAnchor) ||
@@ -164,7 +163,6 @@
       })
       .map((m) => m.name.replace(/^models\//, ''));
 
-    // Prioritize latest flash models at the top for fast free-tier usage
     const rank = (id) => {
       if (id === 'gemini-flash-latest') return 0;
       if (id.includes('flash') && !id.includes('lite') && !id.includes('exp') && !id.includes('preview')) return 1;
@@ -183,10 +181,21 @@
     return unique;
   }
 
-  /**
-   * Builds a compact, high-signal system prompt containing the user's profile,
-   * 7-day nutrition history, logged symptoms, InBody trend, and St. Louis store deals.
-   */
+  function parseJsonResponse(rawText) {
+    const cleaned = String(rawText || '')
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```$/i, '')
+      .trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch (_) {
+      const match = cleaned.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+      if (match) return JSON.parse(match[1]);
+      throw new Error('Could not parse structured data from AI response. Please try again.');
+    }
+  }
+
   function buildSystemInstruction(profile, foods, meals, selectedDate) {
     const summary = computeLocalWeeklySummary(profile, selectedDate);
     const scans = [...(profile.inbodyScans || [])].sort((a, b) => a.date.localeCompare(b.date));
@@ -242,18 +251,18 @@
       .join('\n\n');
   }
 
-  async function callGemini({ apiKey, model, systemInstruction, contents, jsonMode = false }) {
+  async function callGemini({ apiKey, model, systemInstruction, contents, jsonMode = false, maxTokens = 1200 }) {
     const cleanKey = (apiKey || '').trim();
     if (!cleanKey) {
-      throw new Error('No Google AI Studio API key set. Add your free key in Settings or the banner above.');
+      throw new Error('No Google AI Studio API key set. Add your free key in Settings or the AI Coach tab.');
     }
 
     const activeModel = (model || 'gemini-flash-latest').trim().replace(/^models\//, '');
     const body = {
       contents,
       generationConfig: {
-        temperature: jsonMode ? 0.2 : 0.65,
-        maxOutputTokens: jsonMode ? 600 : 1400
+        temperature: jsonMode ? 0.15 : 0.65,
+        maxOutputTokens: maxTokens
       }
     };
 
@@ -277,7 +286,6 @@
 
     let attempt = await doRequest(activeModel);
 
-    // Auto-heal if the selected model ID is deprecated/404 for this user's API key
     if (!attempt.res.ok && attempt.res.status === 404) {
       try {
         const liveModels = await listAvailableModels(cleanKey);
@@ -285,9 +293,7 @@
         if (fallbackModel) {
           attempt = await doRequest(fallbackModel);
         }
-      } catch (_) {
-        // Fall through to surface original error
-      }
+      } catch (_) {}
     }
 
     if (!attempt.res.ok) {
@@ -305,7 +311,7 @@
         .trim() || '';
 
     if (!text) {
-      throw new Error('Gemini returned an empty response. Please try rephrasing.');
+      throw new Error('Gemini returned an empty response. Please try again.');
     }
 
     return { text, resolvedModel: attempt.modelId };
@@ -331,12 +337,314 @@
       model,
       systemInstruction,
       contents: recentHistory,
-      jsonMode: false
+      jsonMode: false,
+      maxTokens: 1400
     });
   }
 
   /**
-   * Parses a natural-language meal description into structured macros + estimated US grocery cost.
+   * UNIVERSAL VOICE / TEXT AUTO-LOGGER:
+   * Takes anything the user spoke or typed (meals eaten, symptoms/feelings,
+   * grocery items to buy, or InBody stats) and returns structured actions so the
+   * app logs everything automatically without manual form entry.
+   */
+  async function parseSmartLogInput({ apiKey, model, utterance, profile, foods, meals, audioBase64, audioMimeType }) {
+    const allowedSymptoms = [
+      'Feeling Great', 'Bloating', 'Gas', 'Low Energy', 'Afternoon Crash',
+      'High Hunger / Cravings', 'Constipation', 'Acid Reflux', 'Poor Sleep',
+      'Muscle Soreness', 'Headache'
+    ];
+    const allowedWorkouts = ['Rest', 'Lifting', 'Cardio', 'Steps 8k+'];
+    const knownMealsHint = (meals || []).map((m) => `${m.name} (${m.protein}g P, ${m.calories} kcal, ${m.fiber}g F, $${m.estCost})`).join('; ');
+
+    const systemInstruction = [
+      `You are LeanCut STL's hands-free AI Auto-Logger. The user either spoke or typed a short update (which may contain voice-to-text typos for Indian or fitness foods like "moon doll" -> Moong Dal, "pan ear" -> Paneer, "way shake" -> Whey Shake, "chia" -> Chia Seeds).`,
+      `Active Profile Diet Rules: ${profile.dietType}. ${profile.dietRules || ''}`,
+      `Known quick meals for reference: ${knownMealsHint}`,
+      `Valid St. Louis store IDs: "aldi", "walmart", "target", "schnucks", "costco", "tirupati".`,
+      `Valid symptom tags: ${JSON.stringify(allowedSymptoms)}.`,
+      `Valid workout tags: ${JSON.stringify(allowedWorkouts)}.`,
+      `Extract ALL applicable actions into STRICT JSON with this exact schema:`,
+      `{
+        "transcript": string,
+        "summary": string,
+        "dietWarning": string,
+        "meals": [
+          { "name": string, "protein": number, "calories": number, "fiber": number, "cost": number }
+        ],
+        "groceries": [
+          { "name": string, "store": "aldi"|"walmart"|"target"|"schnucks"|"costco"|"tirupati", "qty": string, "estPrice": number }
+        ],
+        "checkIn": {
+          "energy": number|null,
+          "hunger": number|null,
+          "digestion": number|null,
+          "sleep": number|null,
+          "workout": string|null,
+          "symptoms": string[],
+          "notes": string
+        } | null,
+        "inbody": {
+          "weight": number,
+          "smm": number|null,
+          "bf": number|null
+        } | null
+      }`,
+      `RULES:`,
+      `1. If the user names ANY food/dish/drink they ate (even just "2 boiled eggs" or "banana" or "dosa" or "paneer bhurji"), populate "meals" with accurate realistic USDA/Indian nutrition macros (protein g, calories kcal, fiber g) and realistic St. Louis US cost ($). Split distinct items or group cleanly as a meal.`,
+      `2. Only populate "groceries" if the user explicitly asks to buy/add/shop for items (e.g. "add eggs to grocery list", "need to buy paneer"). Assign the smartest St. Louis store (Tirupati for Indian staples/paneer/dal/spices, Costco for bulk whey/Greek yogurt/chia, Aldi for budget eggs/beans/tofu/cottage cheese, Walmart/Target/Schnucks as appropriate).`,
+      `3. Populate "checkIn" ONLY if they mention symptoms, digestion, bloating, energy, hunger, sleep, or workouts. Ratings must be 1-5 or null.`,
+      `4. Populate "inbody" ONLY if they explicitly report body weight / SMM / body fat %.`,
+      `5. Set "dietWarning" to "" unless an eaten item clearly violates their diet rules (e.g. liquid cow's milk or meat).`,
+      `6. Return ONLY valid JSON.`
+    ].join('\n');
+
+    const userParts = [];
+    if (audioBase64 && audioMimeType) {
+      userParts.push({ inlineData: { mimeType: audioMimeType, data: audioBase64 } });
+      userParts.push({ text: 'Transcribe this voice recording and extract all nutrition/grocery/symptom/InBody actions into the exact JSON schema.' });
+    } else {
+      userParts.push({ text: `User said/typed: "${utterance}"` });
+    }
+
+    const res = await callGemini({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: userParts }],
+      jsonMode: true,
+      maxTokens: 1000
+    });
+
+    const parsed = parseJsonResponse(res.text);
+    const validStores = ['aldi', 'walmart', 'target', 'schnucks', 'costco', 'tirupati'];
+
+    const cleanMeals = Array.isArray(parsed.meals)
+      ? parsed.meals
+          .filter((m) => m && m.name)
+          .map((m) => ({
+            name: String(m.name).slice(0, 90),
+            protein: Math.max(0, Math.round((Number(m.protein) || 0) * 10) / 10),
+            calories: Math.max(0, Math.round(Number(m.calories) || 0)),
+            fiber: Math.max(0, Math.round((Number(m.fiber) || 0) * 10) / 10),
+            cost: Math.max(0, Math.round((Number(m.cost) || 0) * 100) / 100)
+          }))
+      : [];
+
+    const cleanGroceries = Array.isArray(parsed.groceries)
+      ? parsed.groceries
+          .filter((g) => g && g.name)
+          .map((g) => ({
+            name: String(g.name).slice(0, 90),
+            store: validStores.includes(String(g.store).toLowerCase()) ? String(g.store).toLowerCase() : 'aldi',
+            qty: String(g.qty || '1').slice(0, 30),
+            estPrice: Math.max(0, Math.round((Number(g.estPrice) || 0) * 100) / 100)
+          }))
+      : [];
+
+    let cleanCheckIn = null;
+    if (parsed.checkIn && typeof parsed.checkIn === 'object') {
+      const ci = parsed.checkIn;
+      const clampRating = (v) => (v !== null && v !== undefined && Number(v) >= 1 && Number(v) <= 5 ? Math.round(Number(v)) : null);
+      const syms = Array.isArray(ci.symptoms)
+        ? ci.symptoms.filter((s) => allowedSymptoms.includes(s))
+        : [];
+      const wk = allowedWorkouts.includes(ci.workout) ? ci.workout : null;
+      const notes = String(ci.notes || '').trim();
+      if (clampRating(ci.energy) || clampRating(ci.hunger) || clampRating(ci.digestion) || clampRating(ci.sleep) || syms.length || wk || notes) {
+        cleanCheckIn = {
+          energy: clampRating(ci.energy),
+          hunger: clampRating(ci.hunger),
+          digestion: clampRating(ci.digestion),
+          sleep: clampRating(ci.sleep),
+          workout: wk,
+          symptoms: syms,
+          notes
+        };
+      }
+    }
+
+    let cleanInbody = null;
+    if (parsed.inbody && Number(parsed.inbody.weight) > 40) {
+      cleanInbody = {
+        weight: Math.round(Number(parsed.inbody.weight) * 10) / 10,
+        smm: parsed.inbody.smm ? Math.round(Number(parsed.inbody.smm) * 10) / 10 : null,
+        bf: parsed.inbody.bf ? Math.round(Number(parsed.inbody.bf) * 10) / 10 : null
+      };
+    }
+
+    return {
+      result: {
+        transcript: String(parsed.transcript || utterance || '').trim(),
+        summary: String(parsed.summary || '').trim(),
+        dietWarning: String(parsed.dietWarning || '').trim(),
+        meals: cleanMeals,
+        groceries: cleanGroceries,
+        checkIn: cleanCheckIn,
+        inbody: cleanInbody
+      },
+      resolvedModel: res.resolvedModel
+    };
+  }
+
+  /**
+   * AUTO-LOOKUP ANY GROCERY ITEM FOR THE LEADERBOARD:
+   * User gives just an item name (e.g. "Oikos Pro yogurt at Target" or "Aldi peanut butter powder"),
+   * and Gemini returns full package price, servings, macros, prep time, and store tag.
+   */
+  async function lookupGroceryFoodWithAI({ apiKey, model, query, profile }) {
+    const systemInstruction = `You are a St. Louis US grocery & nutrition database specialist. Given any grocery product name (and optional store/price hint), return realistic late-2026 St. Louis pricing and exact nutrition label facts as ONLY valid JSON with exact keys:
+{
+  "name": string,
+  "brand": string,
+  "store": "aldi"|"walmart"|"target"|"schnucks"|"costco"|"tirupati",
+  "category": "Dairy & Whey"|"Eggs"|"Legumes & Dal"|"Tofu & Paneer"|"Fiber Boosters"|"High-Fiber Staples"|"Custom AI",
+  "packageSize": string,
+  "packagePrice": number,
+  "servingsPerPackage": number,
+  "servingDesc": string,
+  "proteinPerServing": number,
+  "caloriesPerServing": number,
+  "fiberPerServing": number,
+  "prepMinutes": number,
+  "weeklyDeal": boolean,
+  "dealNote": string,
+  "dietWarning": string
+}
+Active profile diet rules: ${profile.dietType} (${profile.dietRules || 'none'}). Pick the best matching St. Louis store if the user didn't specify one. Keep prepMinutes between 0 and 15.`;
+
+    const res = await callGemini({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: `Grocery item to look up: ${query}` }] }],
+      jsonMode: true,
+      maxTokens: 700
+    });
+
+    const p = parseJsonResponse(res.text);
+    const validStores = ['aldi', 'walmart', 'target', 'schnucks', 'costco', 'tirupati'];
+    const store = validStores.includes(String(p.store).toLowerCase()) ? String(p.store).toLowerCase() : 'aldi';
+
+    return {
+      food: {
+        id: `ai-food-${Date.now().toString(36)}`,
+        name: String(p.name || query).slice(0, 85),
+        brand: String(p.brand || 'Store Brand').slice(0, 50),
+        store,
+        category: String(p.category || 'Custom AI'),
+        packageSize: String(p.packageSize || '1 package'),
+        packagePrice: Math.max(0.25, Math.round((Number(p.packagePrice) || 3.99) * 100) / 100),
+        servingsPerPackage: Math.max(1, Math.round((Number(p.servingsPerPackage) || 4) * 10) / 10),
+        servingDesc: String(p.servingDesc || '1 serving'),
+        proteinPerServing: Math.max(0, Math.round((Number(p.proteinPerServing) || 0) * 10) / 10),
+        caloriesPerServing: Math.max(0, Math.round(Number(p.caloriesPerServing) || 0)),
+        fiberPerServing: Math.max(0, Math.round((Number(p.fiberPerServing) || 0) * 10) / 10),
+        prepMinutes: Math.max(0, Math.min(30, Math.round(Number(p.prepMinutes) || 0))),
+        weeklyDeal: Boolean(p.weeklyDeal),
+        bestValue: false,
+        dealNote: String(p.dealNote || 'AI auto-researched staple'),
+        dietWarning: String(p.dietWarning || ''),
+        isCustom: true
+      },
+      resolvedModel: res.resolvedModel
+    };
+  }
+
+  /**
+   * AUTO-BUILD A QUICK MEAL TEMPLATE FROM A DISH NAME:
+   */
+  async function generateQuickMealWithAI({ apiKey, model, query, profile }) {
+    const systemInstruction = `You are a high-protein fat-loss chef in St. Louis. Given a meal idea or dish name, create a <=15-minute recipe that strictly follows the user's diet rules (${profile.dietType}; ${profile.dietRules || 'none'}). Return ONLY valid JSON:
+{
+  "name": string,
+  "category": "Savory Fast"|"No-Cook Bowl"|"Indian-Style"|"Morning Anchor",
+  "prepMinutes": number,
+  "protein": number,
+  "calories": number,
+  "fiber": number,
+  "estCost": number,
+  "stores": ["aldi"|"walmart"|"target"|"schnucks"|"costco"|"tirupati"],
+  "description": string,
+  "steps": string[],
+  "ingredients": [{ "name": string, "store": "aldi"|"walmart"|"target"|"schnucks"|"costco"|"tirupati", "qty": string, "estPrice": number }]
+}`;
+
+    const res = await callGemini({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: `Create quick high-protein meal for: ${query}` }] }],
+      jsonMode: true,
+      maxTokens: 900
+    });
+
+    const p = parseJsonResponse(res.text);
+    const validStores = ['aldi', 'walmart', 'target', 'schnucks', 'costco', 'tirupati'];
+    const cleanStores = Array.isArray(p.stores)
+      ? p.stores.map((s) => String(s).toLowerCase()).filter((s) => validStores.includes(s))
+      : ['aldi'];
+
+    return {
+      meal: {
+        id: `ai-meal-${Date.now().toString(36)}`,
+        name: String(p.name || query).slice(0, 85),
+        category: String(p.category || 'Savory Fast'),
+        prepMinutes: Math.max(1, Math.min(15, Math.round(Number(p.prepMinutes) || 10))),
+        protein: Math.max(0, Math.round(Number(p.protein) || 25)),
+        calories: Math.max(0, Math.round(Number(p.calories) || 320)),
+        fiber: Math.max(0, Math.round(Number(p.fiber) || 5)),
+        estCost: Math.max(0.25, Math.round((Number(p.estCost) || 2.0) * 100) / 100),
+        stores: cleanStores.length ? cleanStores : ['aldi'],
+        tags: ['AI Created'],
+        description: String(p.description || ''),
+        steps: Array.isArray(p.steps) && p.steps.length ? p.steps.map(String) : ['Prep ingredients and cook until done.'],
+        ingredients: Array.isArray(p.ingredients)
+          ? p.ingredients.map((i) => ({
+              name: String(i.name || ''),
+              store: validStores.includes(String(i.store).toLowerCase()) ? String(i.store).toLowerCase() : 'aldi',
+              qty: String(i.qty || '1'),
+              estPrice: Math.max(0, Math.round((Number(i.estPrice) || 2.0) * 100) / 100)
+            }))
+          : [],
+        isCustom: true
+      },
+      resolvedModel: res.resolvedModel
+    };
+  }
+
+  /**
+   * AUTO-CLASSIFY FREEFORM GROCERY ITEMS TO THE RIGHT STL STORES + PRICES:
+   */
+  async function parseGroceryItemsWithAI({ apiKey, model, text, profile }) {
+    const systemInstruction = `You are a St. Louis smart grocery assistant. Parse a list of grocery items (typed or spoken) and assign each to the best St. Louis store ("aldi", "walmart", "target", "schnucks", "costco", "tirupati") with realistic quantity and estimated USD price. Tirupati = Indian staples/dal/paneer/spices; Costco = bulk whey/Greek yogurt/chia/egg whites; Aldi = budget eggs/beans/tofu/cottage cheese/keto bread. Diet rules: ${profile.dietType} (${profile.dietRules || ''}). Return ONLY valid JSON: {"items": [{"name": string, "store": string, "qty": string, "estPrice": number}]}`;
+
+    const res = await callGemini({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: `Grocery items: ${text}` }] }],
+      jsonMode: true,
+      maxTokens: 600
+    });
+
+    const p = parseJsonResponse(res.text);
+    const validStores = ['aldi', 'walmart', 'target', 'schnucks', 'costco', 'tirupati'];
+    const items = Array.isArray(p.items)
+      ? p.items
+          .filter((i) => i && i.name)
+          .map((i) => ({
+            name: String(i.name).slice(0, 85),
+            store: validStores.includes(String(i.store).toLowerCase()) ? String(i.store).toLowerCase() : 'aldi',
+            qty: String(i.qty || '1'),
+            estPrice: Math.max(0, Math.round((Number(i.estPrice) || 0) * 100) / 100)
+          }))
+      : [];
+    return { items, resolvedModel: res.resolvedModel };
+  }
+
+  /**
+   * Parses a natural-language meal description into structured macros (modal helper).
    */
   async function parseNaturalLanguageMeal({ apiKey, model, description, profile }) {
     const systemInstruction = `You are a precise nutrition calculator. Given a user's meal description, estimate realistic USDA macros and St. Louis US grocery cost. Active profile diet rules: ${profile.dietType} (${profile.dietRules || 'none'}). Return ONLY valid JSON with exact keys: {"name": string, "protein": number, "calories": number, "fiber": number, "cost": number, "notes": string, "dietWarning": string}. Set dietWarning to "" if compliant, or a short warning if it violates their diet rules (e.g., contains liquid milk).`;
@@ -346,16 +654,11 @@
       model,
       systemInstruction,
       contents: [{ role: 'user', parts: [{ text: `Meal description: ${description}` }] }],
-      jsonMode: true
+      jsonMode: true,
+      maxTokens: 600
     });
 
-    let parsed;
-    try {
-      const cleaned = result.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-      parsed = JSON.parse(cleaned);
-    } catch (_) {
-      throw new Error('Could not parse structured macros from AI response. Try a simpler description.');
-    }
+    const parsed = parseJsonResponse(result.text);
 
     return {
       meal: {
@@ -369,6 +672,162 @@
       },
       resolvedModel: result.resolvedModel
     };
+  }
+
+  // ==================== VOICE ENGINE (Web Speech API + MediaRecorder Audio Fallback) ====================
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  let activeSession = null;
+
+  function isSpeechSupported() {
+    return Boolean(SpeechRec);
+  }
+
+  function isAudioRecordSupported() {
+    return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  }
+
+  function stopVoice() {
+    if (!activeSession) return;
+    const s = activeSession;
+    activeSession = null;
+    try {
+      if (s.type === 'speech' && s.rec) s.rec.stop();
+      if (s.type === 'audio' && s.recorder && s.recorder.state !== 'inactive') s.recorder.stop();
+      if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
+    } catch (_) {}
+  }
+
+  /**
+   * Starts voice capture. Uses live Web Speech API when available (instant streaming text on
+   * Pixel Chrome & desktop Chrome), or falls back to MediaRecorder audio capture sent directly
+   * to Gemini multimodal when SpeechRecognition isn't supported.
+   */
+  async function startVoiceCapture({ onInterim, onFinalText, onAudioBlob, onError, onEnd }) {
+    if (activeSession) {
+      stopVoice();
+      return { stopped: true };
+    }
+
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+
+      let finalTranscript = '';
+      let hadError = false;
+
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalTranscript += t + ' ';
+          else interim += t;
+        }
+        const combined = (finalTranscript + interim).trim();
+        if (onInterim) onInterim(combined);
+      };
+
+      rec.onerror = (event) => {
+        hadError = true;
+        activeSession = null;
+        const code = event.error || 'unknown';
+        let msg = `Voice error (${code})`;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          msg = 'Microphone permission blocked. Allow mic access in your browser bar and try again.';
+        } else if (code === 'no-speech') {
+          msg = 'No speech heard — tap the mic and speak clearly.';
+        } else if (code === 'network') {
+          msg = 'Speech recognition needs an internet connection.';
+        }
+        if (onError) onError(msg);
+      };
+
+      rec.onend = () => {
+        activeSession = null;
+        const clean = finalTranscript.trim();
+        if (!hadError && clean && onFinalText) {
+          onFinalText(clean);
+        }
+        if (onEnd) onEnd();
+      };
+
+      activeSession = { type: 'speech', rec };
+      try {
+        rec.start();
+        return { started: true, mode: 'speech' };
+      } catch (err) {
+        activeSession = null;
+        if (onError) onError(err.message || 'Could not start microphone.');
+        if (onEnd) onEnd();
+        return { started: false };
+      }
+    }
+
+    // Fallback: record short audio clip and send to Gemini directly
+    if (isAudioRecordSupported() && onAudioBlob) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        const chunks = [];
+        recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          activeSession = null;
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size > 0) onAudioBlob(blob);
+          if (onEnd) onEnd();
+        };
+        activeSession = { type: 'audio', recorder, stream };
+        recorder.start();
+        return { started: true, mode: 'audio' };
+      } catch (err) {
+        if (onError) onError('Microphone access denied or unavailable.');
+        if (onEnd) onEnd();
+        return { started: false };
+      }
+    }
+
+    if (onError) onError('Voice input is not supported in this browser. Try Chrome on Android or Desktop.');
+    if (onEnd) onEnd();
+    return { started: false };
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const str = String(reader.result || '');
+        const idx = str.indexOf(',');
+        resolve(idx >= 0 ? str.slice(idx + 1) : str);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function speakText(text) {
+    if (!('speechSynthesis' in window)) return false;
+    window.speechSynthesis.cancel();
+    const plain = String(text || '')
+      .replace(/[#*`>_~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!plain) return false;
+    const utter = new SpeechSynthesisUtterance(plain.slice(0, 1200));
+    utter.rate = 1.04;
+    window.speechSynthesis.speak(utter);
+    return true;
+  }
+
+  function stopSpeaking() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
   /**
@@ -427,7 +886,18 @@
     listAvailableModels,
     computeLocalWeeklySummary,
     sendCoachMessage,
+    parseSmartLogInput,
+    lookupGroceryFoodWithAI,
+    generateQuickMealWithAI,
+    parseGroceryItemsWithAI,
     parseNaturalLanguageMeal,
+    isSpeechSupported,
+    isAudioRecordSupported,
+    startVoiceCapture,
+    stopVoice,
+    blobToBase64,
+    speakText,
+    stopSpeaking,
     renderMarkdown,
     shiftDateStr
   };
